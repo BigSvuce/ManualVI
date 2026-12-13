@@ -54,10 +54,9 @@
 - **التبديل السريع** (من المنيو، مع القير العادي): القير يدخل أول ما تضغط زر التبديل، بدون كلتش وبدون قطع بنزين،
   وتقدر تنزّل لأي قير على أي سرعة، حتى من الرابع للأول وأنت مسرع (المكينة توقف عند حدها والتواير اللي تدفع تنسحب
   لتحت). وهو طافي، التبديل على طريقة اللعبة، والتنزيل اللي يطلّع اللفات فوق الحد ينرفض.
-- **الأشرطة السوداء** (من المنيو): تشيل الأشرطة السوداء اللي فوق وتحت الصورة، وترجعها.
 - **قائمة تعديل الكراج (تجريبي)** (من المنيو): تفتح قائمة تعديل السيارة حقت اللعبة نفسها وأنت في أي مكان، بدون ما تروح
-  الكراج. أول مرة لازم تدخل كراج تعديل بسيارتك وتطلع منه عشان المود يتعرف عليه، وبعدها الزر ينفتح. وأنت في مقعد
-  السواق اضغط الزر وتطلع القائمة والكاميرا عند سيارتك خلال ثانيتين تقريباً، قريب من الكراج أو بعيد عنه. تضغط الزر مرة
+  الكراج، ومن أول ما تشغّل اللعبة بدون ما تزور أي كراج قبل. وأنت في مقعد السواق اضغط الزر وتطلع قائمة كراج
+  Vice Auto Customs والكاميرا عند سيارتك خلال ثواني، وين ما كنت وأي كراج دخلته قبل. تضغط الزر مرة
   ثانية والقائمة مفتوحة يقفلها. وإذا الكراج ما يقبل السيارة الزر يكتب لك وما يعلّق. تشتغل على نسخة اللعبة 1.0.2.1 بس.
 - **كل خيارات الكراجات**: اللعبة تعرض لسيارتك خيارات نوع الكراج اللي أنت فيه بس (شارع، سباق، عضلات، لورايدر،
   أوف رود وغيرها). مع المود أي كراج، ومعه القائمة اللي تفتحها من المنيو، يعرض لسيارتك خيارات كل الأنواع اللي
@@ -65,8 +64,19 @@
 - **وزنية الدرفت لكل السيارات**: وزنية الدرفت (Drift Setup) في خانة Wheel Kit كانت تطلع لـ13 سيارة بس، وفي كراجات
   الشارع بس. الحين تطلع لكل سيارة عندها وزنية الشارع (Street Racing Setup) في هالخانة، وفي أي كراج. السيارات
   اللي ما فيها خانة Wheel Kit أصلاً، والدراجات، ما تتغير.
+- **ارتفاع السيارة من قائمة الكراج**: في تبويب PRO BUILDS داخل الكراج تطلع خانة جديدة تحت Wheel Kits اسمها
+  Suspensions. تدخلها مثل أي خانة ثانية وتلقى ثلاث اختيارات: الأمامي (Front) والخلفي (Rear) والاثنين مع بعض
+  (Front & Rear)، وكل واحد مربع فيه الارتفاع بالسنتيمتر. يمين ويسار تنقلك بينها، وفوق وتحت (الأسهم أو أسهم
+  اليد) ترفع وتنزل. الحد من 15 سم تحت إلى 25 سم فوق. الرفع والتنزيل معاينة بس: تشوفه على السيارة على طول
+  والرقم يصير أصفر، وما يثبت إلا لما تضغط X في اليد (أو Enter أو زر الشراء في الكيبورد). لو طلعت بدون ما
+  تضغط ترجع السيارة مثل ما كانت. الاختيار اللي ما له ارتفاع مثبّت مكتوب تحته Not owned، واللي مثبّت مكتوب تحته
+  Applied. التثبيت مجاني وما يخصم فلوس، وما يغيّر كفرات السيارة ولا شكلها، والارتفاع ينزاد فوق أي ترتيب كفرات
+  جاهز تركّبه، وينحفظ لكل موديل سيارة ويرجع لحاله كل ما ركبتها، حتى بعد ما تقفل اللعبة. تشتغل على نسخة اللعبة
+  1.0.2.1 بس، وللسيارات اللي فيها خانة Wheel Kits.
 - **الأداء** (من المنيو): لوحة جنب العداد فيها وقت 0-100 كم/س (أو 0-60 ميل/س) من الوقوف مع أفضل وقت، وأعلى
   سرعة، وقوة G الحين وأعلى قيمة. تشغّلها وتطفيها وتصفّر أرقامها من صفحة الأداء في المنيو.
+- **الحصان والعزم** (من صفحة الأداء في المنيو): خانة جنب العداد فيها حصان المكينة وعزمها (نيوتن متر) الحين وأعلى
+  قيمة، محسوبة من عزم مكينة اللعبة ولفاتها. تشتغل لحالها أو مع لوحة الأداء.
 - **تبديل نوع الدفع** (من المنيو): دفع رباعي (AWD) أو خلفي (RWD) أو أمامي (FWD) للسيارة اللي أنت فيها. نوع الدفع
   يطلع في العداد تحت الـ rpm: رمادي إذا هو الأصلي، وأزرق إذا أنت غيّرته. يرجع للأصلي إذا اخترت الأصلي أو ركبت
   سيارة ثانية. وأنت مغيّره، ممكن السيارات اللي من نفس موديلك في الشارع تمشي بنفس الدفع.
@@ -143,20 +153,31 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
   clutch work and no throttle cut, and any gear goes in at any speed, even first from fourth at full speed (the
   engine stops at its limiter and drags the driven wheels down). While it is off the game shifts its own way, and a
   downshift that would take the revs past the top is refused.
-- **Black bars** (in the menu): removes the black bars above and below the picture, or brings them back.
 - **Garage tuning menu (beta)** (in the menu): opens the game's own car tuning menu wherever you are, without
-  driving to the garage. Drive into a tuning garage and out once first, so the mod learns it; the row then unlocks.
-  In the driver's seat, press it: the menu opens with the camera at your car in about two seconds, near the garage
-  or far from it. Pressing the row again while the menu is open closes it, and when the garage does not take the
-  vehicle the row says so instead of hanging. Game build 1.0.2.1 only.
+  driving to the garage, and from the start of the game with no garage visited first. In the driver's seat,
+  press it: the menu of Vice Auto Customs opens with the camera at your car in a few seconds, wherever you are
+  and whichever garage you were in before. Pressing the row again while the menu is open closes it, and when
+  the garage does not take the vehicle the row says so instead of hanging. Game build 1.0.2.1 only.
 - **Every garage's options**: the game lists for your car only the options of the style of the garage you are in
   (street, race, muscle, lowrider, off-road and so on). With the mod any garage, and the menu opened from the
   in-game menu, lists the options of every style that fits your car. Game build 1.0.2.1 only.
 - **Drift Setup on all cars**: the Drift Setup in the Wheel Kit slot used to be offered on 13 cars only, and only in
   street garages. It is now offered on every car that has the Street Racing Setup in that slot, in any garage.
   Cars with no Wheel Kit slot at all, and motorbikes, are unchanged.
+- **Ride height from the garage's own list**: the garage's PRO BUILDS tab has a new row under Wheel Kits,
+  Suspensions. Open it like any other row and there are three choices: Front, Rear, and Front & Rear, each a
+  square with the height in centimetres. Left and right move between them, up and down (arrow keys or the D-pad)
+  raise and lower. The range is from 15 cm down to 25 cm up. Raising and lowering is a preview: the car moves at
+  once and the number turns amber, and it is only set when you press X on the pad (or Enter, or the keyboard's
+  buy key). Leave without pressing it and the car goes back as it was. A choice with no height set reads
+  Not owned, a set one reads Applied. Setting is free and takes no money, and changes neither the wheels nor the
+  look of the car; the height adds to whatever wheel kit is fitted, is kept per car model and is set again
+  whenever you drive it, also after the game is closed. Game version 1.0.2.1 only, on cars that have a Wheel Kits
+  slot.
 - **Performance** (in the menu): a panel by the gauge with the time from a standstill to 100 km/h (or 60 mph) and
   the best, the top speed, and the G force now and its peak. Turned on / off and reset on the menu's Performance page.
+- **Power and torque** (on the menu's Performance page): a row by the gauge with the engine's horsepower and torque
+  (Nm) now and their peaks, worked out from the game engine's torque and revs. On its own or with the panel.
 - **Drive layout** (in the menu): all-wheel, rear-wheel or front-wheel drive for the car you drive, shown under the
   rpm (grey: the car's own, blue: switched). Back to the car's own with stock or when you drive another car.
   Cars of the same model nearby may drive the same way while it is switched. `MANUAL6_MENU_KEY` sets another menu

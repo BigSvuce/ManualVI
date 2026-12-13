@@ -134,7 +134,6 @@ namespace Manual6
                 case "manual": return L("القير العادي", "Manual gearbox");
                 case "quickshift": return L("التبديل السريع", "Quick shift");
                 case "tc": return L("التحكم بالجر (TC)", "Traction control");
-                case "bars": return L("الأشرطة السوداء", "Black bars");
                 case "launch": return L("لانش كنترول", "Launch control");
                 case "show": return L("إظهار العداد", "Show the gauge");
                 case "style": return L("الشكل", "Style");
@@ -145,7 +144,8 @@ namespace Manual6
                 case "units": return L("وحدة السرعة", "Speed unit");
                 case "gauge": return L("إعدادات العداد", "Gauge Settings");
                 case "perf": return L("الأداء", "Performance");
-                case "perfshow": return L("لوحة الأداء", "Performance panel");
+                case "perfshow": return L("الأوقات والسرعة و G", "Times, speed and G");
+                case "perfpower": return L("الحصان والعزم", "Power and torque");
                 case "perfreset": return L("تصفير الأرقام", "Reset the figures");
                 case "garage": return L("قائمة تعديل الكراج (تجريبي)", "Garage tuning menu (beta)");
                 case "menu": return L("إعدادات المنيو", "Menu Settings");
@@ -163,7 +163,7 @@ namespace Manual6
         string Section(string row)
         {
             bool place = row == "place" || row == "gaugex" || row == "gaugey" || row == "menuplace" || row == "menux" || row == "menuy";
-            if (Get("page") == "perf") return L("الأداء: 0-100، أعلى سرعة، G", "Performance: 0-100, top speed, G");
+            if (Get("page") == "perf") return L("الأداء: 0-100، أعلى سرعة، G، الحصان والعزم", "Performance: 0-100, top speed, G, power");
             if (Get("page") == "gauge") return place ? L("مكان العداد", "Gauge Position") : L("إعدادات العداد", "Gauge Settings");
             if (Get("page") == "menu") return place ? L("مكان المنيو", "Menu Position") : L("إعدادات المنيو", "Menu Settings");
             return row == "drive" || row == "manual" || row == "quickshift" || row == "tc" || row == "launch" || row == "perf" || row == "garage" ? L("القيادة", "Driving") : L("الإعدادات", "Settings");
@@ -185,7 +185,6 @@ namespace Manual6
                 case "manual": return Get("manual") == "1" ? L("شغّال", "On") : L("طافي", "Off");
                 case "quickshift": return Get("quickshift") == "1" ? L("شغّال", "On") : L("طافي", "Off");
                 case "launch": return Get("launch") == "0" || Get("launch") == "" ? L("طافي", "Off") : Get("launch") + L("٪ من أعلى لفة", "% of top revs");
-                case "bars": return Get("bars") == "0" ? L("مشالة", "Removed") : L("ظاهرة", "Shown");
                 case "tc":
                     switch (Get("tc"))
                     {
@@ -232,6 +231,7 @@ namespace Manual6
                 case "perf":
                 case "menu": return Ar ? "‹" : "›";
                 case "perfshow": return set.Perf ? L("شغّال", "On") : L("طافي", "Off");
+                case "perfpower": return set.Power ? L("شغّال", "On") : L("طافي", "Off");
                 case "perfreset": return "✕";
                 case "garage":
                     switch (Get("garage"))
@@ -243,7 +243,7 @@ namespace Manual6
                         case "5": return L("الكراج ما يقبل هالسيارة (اضغط وجرّب مرة ثانية)", "The garage does not take this vehicle (press to try again)");
                         case "6": return L("ما تجهّز الكراج (اضغط وجرّب مرة ثانية)", "The garage could not be got ready (press to try again)");
                     }
-                    return L("مقفلة: ادخل كراج واطلع أول", "Locked: enter and leave a garage first");
+                    return L("مقفلة: اللعبة ما جهزت", "Locked: the game is not ready yet");
                 case "menulang": return lang == "en" ? "English" : "العربية";
                 case "menuplace":
                     switch (Get("menuplace"))
@@ -402,7 +402,13 @@ namespace Manual6
                         using (var b = new LinearGradientBrush(new RectangleF(sx, sy, 16, 16), t.Rim1, t.Rim2, 45f)) g.FillEllipse(b, sx, sy, 16, 16);
                         val = Ar ? new RectangleF(val.X + 40, val.Y, val.Width - 40, val.Height) : new RectangleF(val.X, val.Y, val.Width - 44, val.Height);
                     }
-                    using (var f = Fnt(15, true)) Say(g, on && r != "gauge" && r != "menu" && r != "perf" && r != "perfreset" ? "‹  " + v + "  ›" : v, f, on ? Color.White : A(170, Color.White), val, Ar ? StringAlignment.Near : StringAlignment.Far);
+                    string shown = on && r != "gauge" && r != "menu" && r != "perf" && r != "perfreset" ? "‹  " + v + "  ›" : v;
+                    // A long value is written smaller rather than cut.
+                    int size = 15;
+                    for (; size > 10; size--)
+                        using (var f = Fnt(size, true))
+                            if (g.MeasureString(shown, f).Width <= val.Width) break;
+                    using (var f = Fnt(size, true)) Say(g, shown, f, on ? Color.White : A(170, Color.White), val, Ar ? StringAlignment.Near : StringAlignment.Far);
                     yy += ROW;
                 }
 

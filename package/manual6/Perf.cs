@@ -1,6 +1,6 @@
-// ManualVI performance panel: 0-100 km/h (0-60 mph), top speed and G force, beside the gear gauge.
-// The figures come from manual6.dll (Larp\logs\manual6-perf.txt); the menu's Performance page turns it
-// on and off (gauge.ini perf=). Copyright (c) 2026 Lqpv, see LICENSE.
+// ManualVI performance panel: 0-100 km/h (0-60 mph), top speed and G force, and the engine's power and
+// torque, beside the gear gauge. The figures come from manual6.dll (Larp\logs\manual6-perf.txt); the menu's
+// Performance page turns it on and off (gauge.ini perf=, power=). Copyright (c) 2026 Lqpv, see LICENSE.
 
 using System;
 using System.Collections.Generic;
@@ -29,8 +29,12 @@ namespace Manual6
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
-        // Logical size (pixels at 100%, before the gauge's own size).
-        const float W = 300, H = 104;
+        // Logical size (pixels at 100%, before the gauge's own size): `BASE` the times, top speed and G, `POWER`
+        // more with the power and torque row under them, `ALONE` that row by itself (the rest turned off).
+        const float W = 300, BASE = 104, POWER = 48, ALONE = 56;
+        float H = BASE;
+        // The times, top speed and G shown (also when everything is off, on the menu's performance page).
+        bool upper = true;
 
         readonly string file;
         readonly Rectangle screen;
@@ -95,6 +99,8 @@ namespace Manual6
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040);
             }
             float k = Math.Max(0.6f, scale);
+            upper = set.Perf || !set.Power;
+            H = upper ? BASE + (set.Power ? POWER : 0) : ALONE;
             int pw = (int)Math.Ceiling((W + 16) * k), ph = (int)Math.Ceiling((H + 16) * k);
             int gap = (int)(6 * k);
             int x = gauge.X + (gauge.Width - pw) / 2;
@@ -155,6 +161,8 @@ namespace Manual6
                     using (var b = new SolidBrush(Color.FromArgb(215, 14, 12, 22))) g.FillPath(b, p);
                     using (var pen = new Pen(Color.FromArgb(150, t.Rim1), 1.4f)) g.DrawPath(pen, p);
                 }
+                if (upper)
+                {
                 // The run: live (white) or the last (the theme's colour), and the best.
                 double live = Num("live"), last = Num(mph ? "last60" : "last100"), best = Num(mph ? "best60" : "best100");
                 string title = mph ? "0-60 mph" : "0-100 " + L("كم/س", "km/h");
@@ -167,7 +175,7 @@ namespace Manual6
                 // Top speed, and G (now · peak).
                 double top = Num("top");
                 if (top >= 0 && mph) top *= 0.621371;
-                using (var pen = new Pen(Color.FromArgb(40, 255, 255, 255), 1)) g.DrawLine(pen, 176, 12, 176, H - 12);
+                using (var pen = new Pen(Color.FromArgb(40, 255, 255, 255), 1)) g.DrawLine(pen, 176, 12, 176, BASE - 12);
                 Say(g, L("أعلى سرعة", "Top speed"), Fnt(11, false), Color.FromArgb(170, 255, 255, 255), new RectangleF(186, 8, 104, 16), StringAlignment.Near, ar);
                 Say(g, (top < 0 ? "-" : ((int)Math.Round(top)).ToString()) + (mph ? " mph" : L(" كم/س", " km/h")), Fnt(17, true), Color.White,
                     new RectangleF(186, 24, 110, 24), StringAlignment.Near, false);
@@ -175,6 +183,25 @@ namespace Manual6
                 Say(g, "G", Fnt(11, false), Color.FromArgb(170, 255, 255, 255), new RectangleF(186, 52, 104, 16), StringAlignment.Near, false);
                 Say(g, gNow.ToString("0.00", CultureInfo.InvariantCulture) + "  ·  " + L("أعلى ", "peak ") + gPeak.ToString("0.00", CultureInfo.InvariantCulture),
                     Fnt(13, true), Color.White, new RectangleF(186, 68, 112, 22), StringAlignment.Near, false);
+                }
+                if (set.Power)
+                {
+                    // The engine now: power on the left, torque on the right, each with its highest.
+                    double hp = Math.Max(0, Num("hp")), nm = Math.Max(0, Num("nm")), hpPeak = Math.Max(0, Num("hppeak")), nmPeak = Math.Max(0, Num("nmpeak"));
+                    float y0 = upper ? BASE : 8;
+                    using (var pen = new Pen(Color.FromArgb(40, 255, 255, 255), 1))
+                    {
+                        if (upper) g.DrawLine(pen, 14, y0 - 4, W - 14, y0 - 4);
+                        g.DrawLine(pen, 176, y0 + 4, 176, y0 + 38);
+                    }
+                    var dim = Color.FromArgb(170, 255, 255, 255);
+                    Say(g, L("القوة", "Power"), Fnt(11, false), dim, new RectangleF(14, y0, 70, 16), StringAlignment.Near, ar);
+                    Say(g, L("أعلى ", "peak ") + ((int)Math.Round(hpPeak)).ToString(), Fnt(11, false), dim, new RectangleF(84, y0, 80, 16), StringAlignment.Far, false);
+                    Say(g, ((int)Math.Round(hp)).ToString() + L(" حصان", " hp"), Fnt(17, true), Color.White, new RectangleF(12, y0 + 15, 156, 24), StringAlignment.Near, false);
+                    Say(g, L("العزم", "Torque"), Fnt(11, false), dim, new RectangleF(186, y0, 50, 16), StringAlignment.Near, ar);
+                    Say(g, L("أعلى ", "peak ") + ((int)Math.Round(nmPeak)).ToString(), Fnt(11, false), dim, new RectangleF(226, y0, 66, 16), StringAlignment.Far, false);
+                    Say(g, ((int)Math.Round(nm)).ToString() + L(" ن.م", " Nm"), Fnt(17, true), Color.White, new RectangleF(184, y0 + 15, 112, 24), StringAlignment.Near, false);
+                }
             }
             return bmp;
         }

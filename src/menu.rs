@@ -42,15 +42,15 @@ enum Row {
     QuickShift,
     /// Traction control's level (menu.ini `tc=`, 0 off to 3 high).
     Tc,
-    /// The black bars above and below the picture (menu.ini `bars=0`: removed).
-    Bars,
     /// Launch control's revs (menu.ini `launch=`, percent of the top; 0 off).
     Launch,
-    /// Opens the performance page: the panel on / off, and a reset of the figures.
+    /// Opens the performance page: the panel on / off, its power and torque on / off, and a reset of the figures.
     Perf,
     PerfShow,
+    /// The engine's power and torque in the panel (gauge.ini `power=0`: hidden).
+    PerfPower,
     PerfReset,
-    /// The game's garage tuning menu where the car stands (experimental; locked until a garage is visited).
+    /// The game's garage tuning menu where the car stands (experimental; locked until the game is ready).
     Garage,
     /// Opens the gauge's page.
     Gauge,
@@ -73,8 +73,8 @@ enum Row {
     MenuY,
 }
 
-const MAIN: [Row; 10] = [Row::Drive, Row::Manual, Row::QuickShift, Row::Tc, Row::Launch, Row::Perf, Row::Garage, Row::Bars, Row::Gauge, Row::Menu];
-const PERF: [Row; 2] = [Row::PerfShow, Row::PerfReset];
+const MAIN: [Row; 9] = [Row::Drive, Row::Manual, Row::QuickShift, Row::Tc, Row::Launch, Row::Perf, Row::Garage, Row::Gauge, Row::Menu];
+const PERF: [Row; 3] = [Row::PerfShow, Row::PerfPower, Row::PerfReset];
 const MENU_ROWS: [Row; 5] = [Row::MenuLang, Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY];
 /// The moves' range in steps; a step is half a percent of the screen (Gauges.cs, Menu.cs).
 const NUDGE: i32 = 80;
@@ -217,7 +217,6 @@ impl Menu {
     fn new() -> Self {
         let m = Self::with(Ini::load("gauge.ini"), Ini::load("menu.ini"));
         manual_gearbox::tc::LEVEL.store(m.tc_level(), Relaxed);
-        manual_gearbox::letterbox::REMOVE.store(!m.bars(), Relaxed);
         manual_gearbox::launch::PERCENT.store(m.launch(), Relaxed);
         manual_gearbox::set_quick_shift(m.quick_shift());
         m
@@ -226,11 +225,6 @@ impl Menu {
     /// Quick shift on (off unless menu.ini says `quickshift=1`).
     fn quick_shift(&self) -> bool {
         self.look.get("quickshift") == Some("1")
-    }
-
-    /// The black bars shown (the game's own; the default).
-    fn bars(&self) -> bool {
-        self.look.get("bars") != Some("0")
     }
 
     /// Launch control's revs in percent of the top (one of its steps; 0 off).
@@ -346,13 +340,6 @@ impl Menu {
                 tracing::info!(percent = v, "manual6: launch control (menu)");
                 return;
             }
-            Row::Bars => {
-                let shown = !self.bars();
-                self.look.set("bars", if shown { "1" } else { "0" });
-                self.look_dirty = true;
-                manual_gearbox::letterbox::REMOVE.store(!shown, Relaxed);
-                return;
-            }
             Row::Tc => {
                 let (now, max) = (i32::from(self.tc_level()), i32::from(manual_gearbox::tc::MAX_LEVEL));
                 let next = if wrap && now + dir > max { 0 } else { (now + dir).clamp(0, max) };
@@ -365,6 +352,12 @@ impl Menu {
             Row::PerfShow => {
                 let on = self.gauge.get("perf") != Some("0");
                 self.gauge.set("perf", if on { "0" } else { "1" });
+                self.gauge_dirty = true;
+                return;
+            }
+            Row::PerfPower => {
+                let on = self.gauge.get("power") != Some("0");
+                self.gauge.set("power", if on { "0" } else { "1" });
                 self.gauge_dirty = true;
                 return;
             }
@@ -454,7 +447,7 @@ impl Menu {
     fn write_state(&self) {
         let (wanted, own) = (drive::WANTED.load(Relaxed), drive::OWN.load(Relaxed));
         let text = format!(
-            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nbars={}\r\nlaunch={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
+            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
             u8::from(self.open),
             format!("{:?}", self.page).to_lowercase(),
             self.sel,
@@ -465,7 +458,6 @@ impl Menu {
             u8::from(manual_gearbox::manual_on()),
             u8::from(self.quick_shift()),
             self.tc_level(),
-            u8::from(self.bars()),
             self.launch(),
             self.gauge.place().map_or("custom", |i| PLACES[i]),
             self.lang(),
@@ -615,11 +607,10 @@ pub fn start() {
     let _ = std::thread::Builder::new().name("manual6-menu".into()).spawn(move || {
         with_menu(|m| m.write_state());
         let mut was_toggle = false;
+        let mut height_line = String::new();
         let mut held: [Option<(Instant, Instant)>; 7] = [None; 7];
         loop {
             std::thread::sleep(Duration::from_millis(30));
-            // The black bars as asked (once the title's image is known; nothing to do when they already are).
-            manual_gearbox::letterbox::sync();
             #[cfg(feature = "garage-test")]
             manual_gearbox::garage::install();
             // The garage menu's hooks (they learn from the first real visit).
@@ -627,6 +618,8 @@ pub fn start() {
             manual_gearbox::shop::install();
             // Every style's options in any garage, and the drift setup.
             manual_gearbox::kits::install();
+            // Ride height from the garage's list.
+            manual_gearbox::susp::install();
             let now = Instant::now();
             // SAFETY: plain queries.
             let front = unsafe {
@@ -643,6 +636,18 @@ pub fn start() {
                 KEYS_HELD.store(held_now, Relaxed);
             } else {
                 KEYS_HELD.fetch_and(held_now, Relaxed);
+            }
+            // The ride height's entries in the garage: up, down, Enter or Shift (set), and the keys that leave them.
+            if !is_open() {
+                manual_gearbox::susp::keys(down(0x26), down(0x28), down(0x0D) || down(0x10), down(0x52) || down(0x1B) || down(0x08));
+            }
+            let height = manual_gearbox::susp::state_line();
+            if height != height_line {
+                let path = crate::root().join("logs").join("manual6-height.txt");
+                let tmp = path.with_extension("tmp");
+                if std::fs::write(&tmp, &height).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
+                    height_line = height;
+                }
             }
             let mut navs = Vec::new();
             let t = down(toggle);

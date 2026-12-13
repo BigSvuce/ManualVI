@@ -1,7 +1,8 @@
 //! Performance figures of the player's car, from its body's velocity (the real speed, see `body_speed`):
 //! the time from a standstill to 100 km/h and to 60 mph (the last run and the best), the top speed, and
-//! the G force (horizontal acceleration, smoothed) with its peak. Kept until reset from the menu; written
-//! for the display to `Larp\logs\manual6-perf.txt` by the HUD thread.
+//! the G force (horizontal acceleration, smoothed) with its peak; and the engine's power and torque now
+//! (what the game's engine makes: its torque times its revs), smoothed, with their peaks. Kept until reset
+//! from the menu; written for the display to `Larp\logs\manual6-perf.txt` by the HUD thread.
 
 use std::sync::Mutex;
 
@@ -16,6 +17,11 @@ const GIVE_UP_AFTER: f64 = 60.0;
 /// The G force's smoothing (seconds) and the standard gravity.
 const G_SMOOTH: f64 = 0.15;
 const GRAVITY: f64 = 9.80665;
+/// The power's and the torque's smoothing (seconds), a horsepower in watts, and how long after the engine's
+/// last reading they still show (seconds).
+const POWER_SMOOTH: f64 = 0.12;
+const HP: f64 = 745.7;
+const ENGINE_GONE: f64 = 0.5;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Figures {
@@ -29,6 +35,11 @@ pub struct Figures {
     pub top: f32,
     pub g: f32,
     pub g_peak: f32,
+    /// The engine now: horsepower and Nm, and the highest of each.
+    pub hp: f32,
+    pub nm: f32,
+    pub hp_peak: f32,
+    pub nm_peak: f32,
 }
 
 #[derive(Default)]
@@ -46,6 +57,10 @@ struct State {
     last: Option<(f64, [f32; 3])>,
     car: u64,
     g_smooth: f64,
+    /// The engine's last reading (time), and its smoothed power (W) and torque (Nm).
+    engine_at: Option<f64>,
+    watts: f64,
+    torque: f64,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -139,6 +154,45 @@ impl State {
     }
 }
 
+impl State {
+    /// The engine's torque (Nm) and revs (rad/s) at `t`: what it gives is shown, what it takes (engine
+    /// braking) is nothing.
+    fn engine(&mut self, t: f64, torque: f32, revs: f32) {
+        if !torque.is_finite() || !revs.is_finite() {
+            return;
+        }
+        let (torque, revs) = (f64::from(torque.max(0.0)), f64::from(revs.max(0.0)));
+        let dt = self.engine_at.map_or(0.0, |at| t - at);
+        self.engine_at = Some(t);
+        if dt <= 0.0 || dt > ENGINE_GONE {
+            // The first reading, or after a gap: from here.
+            (self.watts, self.torque) = (torque * revs, torque);
+        } else {
+            let share = 1.0 - (-dt / POWER_SMOOTH).exp();
+            self.watts += (torque * revs - self.watts) * share;
+            self.torque += (torque - self.torque) * share;
+        }
+        self.fig.hp = (self.watts / HP) as f32;
+        self.fig.nm = self.torque as f32;
+        self.fig.hp_peak = self.fig.hp_peak.max(self.fig.hp);
+        self.fig.nm_peak = self.fig.nm_peak.max(self.fig.nm);
+    }
+
+    /// The figures at `t`: an engine not read for a while (the car left) shows nothing now.
+    fn figures(&self, t: f64) -> Figures {
+        let mut f = self.fig;
+        if self.engine_at.is_none_or(|at| t - at > ENGINE_GONE) {
+            (f.hp, f.nm) = (0.0, 0.0);
+        }
+        f
+    }
+}
+
+/// The engine of the player's car at `t` seconds: its torque (Nm) and revs (rad/s).
+pub fn engine(t: f64, torque: f32, revs: f32) {
+    with(|s| s.engine(t, torque, revs));
+}
+
 /// One reading of the player's car (`car`: its body, to tell cars apart; `t` seconds; velocity m/s).
 pub fn sample(car: u64, t: f64, v: [f32; 3]) {
     with(|s| s.sample(car, t, v));
@@ -153,16 +207,18 @@ pub fn reset() {
     });
 }
 
+#[cfg(test)]
 pub fn figures() -> Figures {
     with(|s| s.fig)
 }
 
-/// The display's file: `key=value` lines, times in seconds (-1: none), speed in km/h.
-pub fn text() -> String {
-    let f = figures();
+/// The display's file at `now` seconds: `key=value` lines, times in seconds (-1: none), speed in km/h, power in
+/// hp, torque in Nm.
+pub fn text(now: f64) -> String {
+    let f = with(|s| s.figures(now));
     let t = |v: Option<f64>| v.map_or("-1".to_owned(), |v| format!("{v:.2}"));
     format!(
-        "live={}\r\nlast100={}\r\nbest100={}\r\nlast60={}\r\nbest60={}\r\ntop={:.0}\r\ng={:.2}\r\ngpeak={:.2}\r\n",
+        "live={}\r\nlast100={}\r\nbest100={}\r\nlast60={}\r\nbest60={}\r\ntop={:.0}\r\ng={:.2}\r\ngpeak={:.2}\r\nhp={:.0}\r\nnm={:.0}\r\nhppeak={:.0}\r\nnmpeak={:.0}\r\n",
         t(f.live),
         t(f.last_100),
         t(f.best_100),
@@ -170,7 +226,11 @@ pub fn text() -> String {
         t(f.best_60),
         f.top,
         f.g,
-        f.g_peak
+        f.g_peak,
+        f.hp,
+        f.nm,
+        f.hp_peak,
+        f.nm_peak
     )
 }
 
@@ -235,6 +295,40 @@ mod tests {
         *STATE.lock().unwrap() = Some(s);
         reset();
         assert_eq!(figures(), Figures::default());
-        assert!(text().starts_with("live=-1\r\nlast100=-1"));
+        assert!(text(0.0).starts_with("live=-1\r\nlast100=-1"));
+        assert!(text(0.0).ends_with("hp=0\r\nnm=0\r\nhppeak=0\r\nnmpeak=0\r\n"));
+    }
+
+    #[test]
+    fn the_engines_power_is_its_torque_times_its_revs() {
+        let mut s = State::default();
+        // 400 Nm at 500 rad/s (4775 rpm): 200 kW, 268 hp. Held for a second it is shown as it is.
+        for i in 0..=100 {
+            s.engine(f64::from(i) * 0.01, 400.0, 500.0);
+        }
+        let f = s.figures(1.0);
+        assert!((f.hp - 268.2).abs() < 0.5 && (f.nm - 400.0).abs() < 0.5, "{f:?}");
+        // Off the throttle (the engine brakes): nothing now, the peaks stay.
+        for i in 101..=200 {
+            s.engine(f64::from(i) * 0.01, -60.0, 400.0);
+        }
+        let f = s.figures(2.0);
+        assert!(f.hp < 1.0 && f.nm < 1.0, "{f:?}");
+        assert!((f.hp_peak - 268.2).abs() < 0.5 && (f.nm_peak - 400.0).abs() < 0.5, "{f:?}");
+        // A car left: nothing now half a second after its engine's last reading.
+        s.engine(2.01, 300.0, 300.0);
+        assert!(s.figures(2.2).hp > 5.0);
+        assert_eq!((s.figures(3.0).hp, s.figures(3.0).nm), (0.0, 0.0));
+    }
+
+    #[test]
+    fn one_spike_of_torque_does_not_make_a_peak() {
+        let mut s = State::default();
+        for i in 0..100 {
+            s.engine(f64::from(i) * 0.01, 200.0, 300.0);
+        }
+        s.engine(1.0, 2000.0, 300.0);
+        s.engine(1.01, 200.0, 300.0);
+        assert!(s.fig.nm_peak < 400.0, "{:?}", s.fig);
     }
 }

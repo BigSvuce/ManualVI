@@ -55,10 +55,10 @@ mod hook;
 pub(crate) mod drive;
 pub(crate) mod perf;
 pub(crate) mod tc;
-pub(crate) mod letterbox;
 pub(crate) mod launch;
 pub(crate) mod shop;
 pub(crate) mod kits;
+pub(crate) mod susp;
 #[cfg(feature = "shop-diag")]
 pub(crate) mod shop_diag;
 #[cfg(feature = "shop-diag")]
@@ -868,6 +868,9 @@ unsafe extern "C" fn update_entered(regs: *mut Regs, rsi: u64) {
         tc::update(rsi, now);
         #[cfg(feature = "garage-test")]
         garage::probe(ms());
+        #[cfg(feature = "shop-diag")]
+        shop_diag::drivetrain_seen(rsi);
+        susp::step(rsi);
         // The engine of this gearbox (`[drivetrain + 0x10]`: + 0x2a0 the engine, + 0x2a8 the gearbox), for the
         // slipping clutch to hold its revs.
         // SAFETY: the drivetrain the title is updating; each pointer checked before it is read.
@@ -876,6 +879,12 @@ unsafe extern "C" fn update_entered(regs: *mut Regs, rsi: u64) {
             if pointer_ok(data) && rd::<u64>(data, 0x2a8) == gb { rd::<u64>(data, 0x2a0) } else { 0 }
         };
         ENGINE.store(if pointer_ok(engine) { engine } else { 0 }, Relaxed);
+        // The engine's torque (Nm) and revs (rad/s) now, for the performance panel's power.
+        if pointer_ok(engine) {
+            // SAFETY: the engine of the drivetrain the title is updating.
+            let (torque, spin): (f32, f32) = unsafe { (rd(engine, ENGINE_TORQUE), rd(engine, ENGINE_REVS)) };
+            perf::engine(START.elapsed().as_secs_f64(), torque, spin);
+        }
         // The road speed for the display: the driven wheels turn at the drivetrain's speed over the gear's ratio.
         // SAFETY: the ratio table of a sane gearbox has `gears` entries.
         let ratio: f32 = unsafe {
@@ -1254,7 +1263,7 @@ pub(crate) fn hud_thread(path: std::path::PathBuf) {
                 );
             }
             // The performance figures beside the line, for the display's panel.
-            let perf_text = perf::text();
+            let perf_text = perf::text(START.elapsed().as_secs_f64());
             if perf_text != last_perf {
                 let file = path.with_file_name("manual6-perf.txt");
                 let tmp = file.with_extension("tmp");
@@ -1501,6 +1510,8 @@ static MAY_SLIP_GB: AtomicU64 = AtomicU64::new(0);
 static HOLD_REVS: AtomicU32 = AtomicU32::new(0);
 static ENGINE: AtomicU64 = AtomicU64::new(0);
 const ENGINE_REVS: u64 = 0x34;
+/// The torque the engine makes now (Nm).
+const ENGINE_TORQUE: u64 = 0x3c;
 /// How fast the engine comes down while a clutch let out bites, rad/s each second: the wheels get the engine's
 /// torque plus this times its inertia ([`clutch_torque`]; 925 Nm more on the measured car, about its best
 /// torque again).

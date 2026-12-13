@@ -253,7 +253,9 @@ unsafe extern "system" fn get_state(slot: u32, state: *mut XINPUT_STATE) -> u32 
     if slot == 0 && !state.is_null() {
         let held = manual_gearbox::shop_diag::press();
         let (lt, rt) = manual_gearbox::shop_diag::press_triggers();
-        if held != 0 || lt != 0 || rt != 0 {
+        let stick = manual_gearbox::shop_diag::press_stick();
+        // (A pad that is not there is also made up while the mod itself presses a button, so that can be tried.)
+        if held != 0 || lt != 0 || rt != 0 || stick != 0 || manual_gearbox::susp::pad_tap() != 0 {
             // SAFETY: larp's own state block.
             unsafe {
                 if result != 0 {
@@ -263,7 +265,10 @@ unsafe extern "system" fn get_state(slot: u32, state: *mut XINPUT_STATE) -> u32 
                 (*state).Gamepad.wButtons |= held;
                 (*state).Gamepad.bLeftTrigger = (*state).Gamepad.bLeftTrigger.max(lt);
                 (*state).Gamepad.bRightTrigger = (*state).Gamepad.bRightTrigger.max(rt);
-                (*state).dwPacketNumber = (*state).dwPacketNumber.wrapping_add(u32::from(held) + u32::from(lt) + u32::from(rt));
+                if stick != 0 {
+                    (*state).Gamepad.sThumbLX = stick;
+                }
+                (*state).dwPacketNumber = (*state).dwPacketNumber.wrapping_add(u32::from(held) + u32::from(lt) + u32::from(rt) + u32::from(stick.unsigned_abs()));
             }
         }
     }
@@ -285,6 +290,11 @@ unsafe extern "system" fn get_state(slot: u32, state: *mut XINPUT_STATE) -> u32 
     let taken = to_xinput(bits & !out);
     let given = to_xinput(out & !bits);
     pad.wButtons = (pad.wButtons & !taken) | given;
+    if given != 0 {
+        // A button the pad does not hold: a reading of its own, for a reader that goes by the number.
+        // SAFETY: XInput just filled it.
+        unsafe { (*state).dwPacketNumber = (*state).dwPacketNumber.wrapping_add(1) };
+    }
     result
 }
 
@@ -404,7 +414,9 @@ fn filter(source: i32, bits: u32, lt: f32, rt: f32, lx: f32) -> Option<(u32, f32
     // LT held with it is a burnout: traction control steps aside then.
     manual_gearbox::tc::BRAKE_HELD.store(lt > manual_gearbox::tc::BRAKE_AT, Relaxed);
     let rt = rt * manual_gearbox::throttle_share();
-    Some((manual_gearbox::filter_pad(bits & !hidden, lt, rt, now) & !hidden, lt, rt))
+    // The ride height's buttons while its entry is shown in the garage: the gearbox leaves them alone.
+    let height = manual_gearbox::susp::pad(bits & !hidden) & !hidden;
+    Some(((manual_gearbox::filter_pad(bits & !hidden & !height, lt, rt, now) & !hidden) | (bits & height) | manual_gearbox::susp::pad_tap(), lt, rt))
 }
 
 /// larp reads DualSense / DualShock 4 pads itself, from their HID reports (`CreateFileW` on the pad,
@@ -541,6 +553,10 @@ mod sony {
                     report[buttons + byte] |= mask;
                 }
             }
+            // The D-pad of the press file: up, down, left, right as the hat.
+            if let Some(hat) = [(0x1u16, 0u8), (0x2, 4), (0x4, 6), (0x8, 2)].iter().find(|(x, _)| held & x != 0).map(|&(_, h)| h) {
+                report[buttons] = (report[buttons] & 0xF0) | hat;
+            }
             report[triggers] = report[triggers].max(lt);
             report[triggers + 1] = report[triggers + 1].max(rt);
         }
@@ -564,6 +580,10 @@ mod sony {
         let (taken, given) = (bits & !out, out & !bits);
         if taken & DPAD != 0 {
             report[buttons] = (report[buttons] & 0xF0) | 8;
+        }
+        // A direction given (the ride height's look at the next entry): as the hat.
+        if let Some(&(_, hat)) = [(0x40u32, 0u8), (0x200, 2), (0x80, 4), (0x100, 6)].iter().find(|(bit, _)| given & bit != 0) {
+            report[buttons] = (report[buttons] & 0xF0) | hat;
         }
         for &(byte, mask, bit) in &BUTTONS {
             if taken & bit != 0 {

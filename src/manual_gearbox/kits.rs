@@ -40,8 +40,9 @@ static STUB: AtomicUsize = AtomicUsize::new(0);
 static ANY_CALLER: AtomicU8 = AtomicU8::new(0);
 
 thread_local! {
-    /// The call in flight on this thread: where it returns, and its out list.
-    static CALL: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    /// The call in flight on this thread: where it returns, its out list, the category asked, and whether
+    /// the ride height's entries join it.
+    static CALL: Cell<(u64, u64, u32, bool)> = const { Cell::new((0, 0, 0, false)) };
 }
 
 pub(crate) fn install() {
@@ -87,45 +88,63 @@ unsafe extern "C" fn on_list(regs: *mut Regs) {
     // SAFETY: the caller's own six bytes of styles, made for this call.
     unsafe { std::ptr::write_bytes(r.r9 as *mut u8, 0xff, STYLE_BYTES) };
     let stub = STUB.load(Relaxed) as u64;
-    if r.rdx as u32 == WHEEL_KIT && stub != 0 {
-        CALL.with(|c| c.set((r.ret, r.r8)));
+    let asked = r.rdx as u32;
+    if (asked == WHEEL_KIT || asked == super::susp::CATEGORY) && stub != 0 {
+        CALL.with(|c| c.set((r.ret, r.r8, asked, asked != WHEEL_KIT || super::susp::first_look())));
         r.ret = stub;
     }
 }
 
 /// After the lister, for wheel kits: the drift setup joins the list.
 unsafe extern "C" fn listed(_rax: u64, slot: *mut u64) {
-    let (back, out) = CALL.with(|c| c.replace((0, 0)));
+    let (back, out, asked, heights) = CALL.with(|c| c.replace((0, 0, 0, false)));
     // SAFETY: the stub's slot for the real return address.
     unsafe { *slot = back };
-    add_drift(out);
+    if asked == WHEEL_KIT {
+        add_drift(out);
+    }
+    // The ride height's three entries: the whole list of their own category (which no car has), and
+    // among the wheel kits when the garage first looks through the car's kit.
+    if heights && super::susp::ready() && (asked == WHEEL_KIT || peek::<u32>(out + 4) == Some(0)) {
+        let had = listed_keys(out).unwrap_or_default();
+        for key in super::susp::CARRIERS {
+            if !had.contains(&key) {
+                append(out, key);
+            }
+        }
+    }
 }
 
-/// The out list: capacity, count, pointer to the entries (mod entries' addresses).
+/// The wheel kits found: the drift setup joins them on a car that has the street one.
 fn add_drift(out: u64) {
-    let (Some(cap), Some(count), Some(at)) = (peek::<u32>(out), peek::<u32>(out + 4), peek::<u64>(out + 8)) else { return };
-    if count == 0 || count >= cap || count > 0x1000 || !super::pointer_ok(at) {
-        return;
+    let Some(keys) = listed_keys(out) else { return };
+    if keys.contains(&STREET) && !keys.contains(&DRIFT) {
+        append(out, DRIFT);
     }
-    let mut street = false;
-    for i in 0..u64::from(count) {
-        let Some(key) = peek::<u64>(at + 8 * i).and_then(|e| peek::<u32>(e + 0x20)) else { return };
-        if key == DRIFT {
-            return;
-        }
-        street |= key == STREET;
+}
+
+/// The out list (capacity, count, pointer to the mod entries' addresses): its mods' keys.
+fn listed_keys(out: u64) -> Option<Vec<u32>> {
+    let (count, at) = (peek::<u32>(out + 4)?, peek::<u64>(out + 8)?);
+    if count == 0 || count > 0x1000 || !super::pointer_ok(at) {
+        return None;
     }
-    if !street {
-        return;
+    (0..u64::from(count)).map(|i| peek::<u64>(at + 8 * i).and_then(|e| peek::<u32>(e + 0x20))).collect()
+}
+
+/// The mod `key` joins the out list, if the list has room and the mod is loaded.
+fn append(out: u64, key: u32) -> bool {
+    let (Some(cap), Some(count), Some(at)) = (peek::<u32>(out), peek::<u32>(out + 4), peek::<u64>(out + 8)) else { return false };
+    if count >= cap || !super::pointer_ok(at) {
+        return false;
     }
-    let Some(drift) = find(MODS, DRIFT) else { return };
+    let Some(entry) = find(MODS, key) else { return false };
     // SAFETY: the list's own room (count < capacity), read just above.
     unsafe {
-        ((at + 8 * u64::from(count)) as *mut u64).write_unaligned(drift);
+        ((at + 8 * u64::from(count)) as *mut u64).write_unaligned(entry);
         ((out + 4) as *mut u32).write_unaligned(count + 1);
     }
-    #[cfg(feature = "shop-diag")]
-    tracing::info!(count = count + 1, "garage options: drift setup added");
+    true
 }
 
 /// The loaded entry with `key` in the game's map at `map` (sorted offsets from the pool's base).

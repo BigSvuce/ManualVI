@@ -53,10 +53,10 @@ namespace ManualVI
                 new[] { "لانش كنترول", "LT و RT وأنت واقف يثبّت اللفات، وفك LT تنطلق." },
                 new[] { "تبديل نوع الدفع", "رباعي أو خلفي أو أمامي للسيارة اللي أنت فيها." },
                 new[] { "لوحة الأداء", "وقت 0-100 وأعلى سرعة وقوة G جنب العداد." },
+                new[] { "الحصان والعزم", "حصان المكينة وعزمها الحين وأعلى قيمة جنب العداد." },
                 new[] { "قائمة الكراج بأي مكان", "تفتح قائمة تعديل السيارة وأنت في أي مكان، بدون ما تروح الكراج." },
                 new[] { "كل خيارات الكراجات", "أي كراج يعرض لسيارتك خيارات كل الأنواع، مو بس نوعه." },
                 new[] { "وزنية الدرفت لكل السيارات", "Drift Setup تطلع في Wheel Kit لكل سيارة فيها هالخانة، مو بس 13 سيارة." },
-                new[] { "بدون أشرطة سوداء", "تشيل الأشرطة السوداء اللي فوق وتحت الصورة، وترجعها." },
                 new[] { "بدون فرامل إجبارية", "إذا السيارة تنزلق لورا وأنت دايس بنزين ما تفرمل لحالها." },
                 new[] { "العزم بعد اللفة", "الكلتش يزحلق بدل ما ينقطع العزم، والمكينة ما تطيح للسلانسيه." },
                 new[] { "إكس بوكس وبلايستيشن", "يد إكس بوكس و DualSense و DualShock 4، سلك أو بلوتوث." },
@@ -70,10 +70,10 @@ namespace ManualVI
                 new[] { "Launch control", "LT and RT standing hold the revs; let LT go to launch." },
                 new[] { "Drive layout", "All-wheel, rear-wheel or front-wheel drive for the car you drive." },
                 new[] { "Performance panel", "0-100 time, top speed and G force by the gauge." },
+                new[] { "Power and torque", "The engine's horsepower and torque now, and their peaks, by the gauge." },
                 new[] { "Garage menu anywhere", "Opens the game's tuning menu wherever you are, no drive to the garage." },
                 new[] { "Every garage's options", "Any garage lists the options of every style for your car." },
                 new[] { "Drift Setup on all cars", "In Wheel Kit for every car that has that slot, not just 13 cars." },
-                new[] { "No black bars", "Removes the black bars above and below the picture, or brings them back." },
                 new[] { "No forced brake", "Rolling backwards with the throttle held does not brake by itself." },
                 new[] { "Torque after a spin", "The clutch slips instead of the torque being cut." },
                 new[] { "Xbox and PlayStation", "Xbox pads, DualSense and DualShock 4, USB or Bluetooth." },
@@ -187,7 +187,7 @@ namespace ManualVI
 
     class App : Form
     {
-        public const string AppVersion = "1.12.0";
+        public const string AppVersion = "1.13.0";
         const string Repo = "Lqpv/ManualVI";
         const float W = 960, H = 600;
 

@@ -22,7 +22,7 @@ static OBJECT: AtomicU64 = AtomicU64::new(0);
 static DUMPS: AtomicU64 = AtomicU64::new(0);
 static SCANS: AtomicU64 = AtomicU64::new(0);
 
-fn logs() -> std::path::PathBuf {
+pub(crate) fn logs() -> std::path::PathBuf {
     crate::root().join("logs")
 }
 
@@ -113,6 +113,7 @@ pub(crate) fn native(handler: u32, args: u64, ret: u64, argc: u32, retc: u32) {
         if let (Some(a0), Some(a1)) = (peek::<u64>(args), peek::<u64>(args + 8)) { super::kits::test_with(a0, a1); super::kits::stress_with(a0, a1); }
     }
     let (hash, tid, obj) = running();
+    if hash == WORLDSHOPS { super::susp::test::native(obj, handler, args, ret, argc, retc); }
     if hash == WORLDSHOPS {
         if tid != 0 && tid as u64 == OUR_TID.load(Relaxed) && super::ms() < CALLS_UNTIL.load(Relaxed) { trace(obj, handler, args, ret, argc, retc); }
         if handler == 0x3E8_C660 && SEAT.load(Relaxed) != 0 && ret != 0 && retc > 0 {
@@ -403,7 +404,7 @@ fn approach(handler: u32, at: u64, args: u64, argc: u32, e: &[u64; 9]) {
         if let (Some(car), true) = (super::shop::car_now(), s[0] != 0.0) {
             let d = ((car[0] - s[0]).powi(2) + (car[1] - s[1]).powi(2)).sqrt();
             NEAR.store(u64::from(d < 800.0), Relaxed);
-            tracing::info!(distance = d, x = car[0], y = car[1], "shop diag: car from the garage");
+            tracing::info!(distance = d, x = car[0], y = car[1], z = car[2], "shop diag: car from the garage");
         }
     }
     // Only near the garage (the saved one): the main script reads many events everywhere.
@@ -464,6 +465,28 @@ pub(crate) fn main_turn() {
     if let Some(rest) = text.trim().strip_prefix("hide ") { return hide(rest); }
     if text.trim() == "show" { return show(); }
     if text.trim() == "dump" { return dump_mods(); }
+    if let Some(rest) = text.trim().strip_prefix("free") {
+        super::susp::test::FREE.store(rest.trim().parse().unwrap_or(1), std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if let Some(rest) = text.trim().strip_prefix("wakes") {
+        super::susp::test::WAKES.store(rest.trim().parse().unwrap_or(1), std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if let Some(rest) = text.trim().strip_prefix("ask ") {
+        super::susp::test::ASK.store(rest.trim().parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if let Some(rest) = text.trim().strip_prefix("setter") {
+        super::susp::test::SETTER.store(rest.trim().parse().unwrap_or(1), std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if let Some(rest) = text.trim().strip_prefix("height ") {
+        let mut v = rest.split_whitespace().map(|x| x.parse::<i32>().unwrap_or(0));
+        return super::susp::test::height(v.next().unwrap_or(0), v.next().unwrap_or(0));
+    }
+    if let Some(rest) = text.trim().strip_prefix("natlog") { return super::susp::test::natlog(rest.trim() != "0"); }
+    if let Some(rest) = text.trim().strip_prefix("textlog") { return super::susp::test::log(rest.trim() != "0"); }
     if let Some(rest) = text.trim().strip_prefix("wantkit ") {
         let kit = u32::from_str_radix(rest.trim(), 16).unwrap_or(0);
         super::kits::WANT_KIT.store(kit, Relaxed);
@@ -785,12 +808,14 @@ static PRESS_UNTIL: AtomicU64 = AtomicU64::new(0);
 static PRESS_BITS: AtomicU64 = AtomicU64::new(0);
 /// The triggers held with them (LT in the low byte, RT in the next).
 static PRESS_TRIGGERS: AtomicU64 = AtomicU64::new(0);
+/// The left stick held with them, left to right: -100 to 100, kept as that plus 100.
+static PRESS_STICK: AtomicU64 = AtomicU64::new(100);
 
 /// `logs\manual6-press.txt` ("<XInput button mask, hex> <ms>"): those buttons read as held for that long
 /// (taken once, the file removed). The mask to add to the pad's buttons now.
 pub(crate) fn press() -> u16 {
     let now = super::ms();
-    if now.saturating_sub(PRESS_LOOKED.load(Relaxed)) >= 100 {
+    if now.saturating_sub(PRESS_LOOKED.load(Relaxed)) >= 15 {
         PRESS_LOOKED.store(now, Relaxed);
         let file = logs().join("manual6-press.txt");
         if let Ok(text) = std::fs::read_to_string(&file) {
@@ -801,13 +826,27 @@ pub(crate) fn press() -> u16 {
             // Then, if given: LT and RT, 0 to 255.
             let lt: u64 = w.next().and_then(|v| v.parse().ok()).unwrap_or(0).min(255);
             let rt: u64 = w.next().and_then(|v| v.parse().ok()).unwrap_or(0).min(255);
+            // Then, if given: the left stick, -100 (left) to 100 (right).
+            let stick: i64 = w.next().and_then(|v| v.parse().ok()).unwrap_or(0).clamp(-100, 100);
+            PRESS_STICK.store((stick + 100) as u64, Relaxed);
             PRESS_TRIGGERS.store(lt | rt << 8, Relaxed);
             PRESS_BITS.store(u64::from(bits), Relaxed);
             PRESS_UNTIL.store(now + for_ms.min(10_000), Relaxed);
-            tracing::info!(bits = format_args!("{bits:x}"), for_ms, "shop diag: buttons pressed by file");
+            if for_ms >= 1000 {
+                tracing::info!(bits = format_args!("{bits:x}"), for_ms, "shop diag: buttons pressed by file");
+            }
         }
     }
     if now < PRESS_UNTIL.load(Relaxed) { PRESS_BITS.load(Relaxed) as u16 } else { 0 }
+}
+
+/// The left stick of the press file while it lasts: -32767 to 32767.
+pub(crate) fn press_stick() -> i16 {
+    if super::ms() < PRESS_UNTIL.load(Relaxed) {
+        ((PRESS_STICK.load(Relaxed) as i64 - 100) * 32767 / 100) as i16
+    } else {
+        0
+    }
 }
 
 /// The triggers of the press file while it lasts: (LT, RT), 0 to 255.
@@ -1189,7 +1228,9 @@ static KEY_HITS: AtomicU64 = AtomicU64::new(0);
 fn skey(rest: &str) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP};
     use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetForegroundWindow};
-    let vk = u16::from_str_radix(rest.trim(), 16).unwrap_or(0);
+    let mut parts = rest.split_whitespace();
+    let vk = u16::from_str_radix(parts.next().unwrap_or(""), 16).unwrap_or(0);
+    let hold: u64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(60);
     if KEY_WINDOW.load(Relaxed) == 0 {
         // SAFETY: lists the top-level windows.
         unsafe { EnumWindows(Some(each_window), 0) };
@@ -1210,7 +1251,7 @@ fn skey(rest: &str) {
     let down = send(false);
     if down {
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(60));
+            std::thread::sleep(std::time::Duration::from_millis(hold));
             // The key always comes up again, in front or not.
             // SAFETY: as above.
             unsafe {
@@ -1307,4 +1348,18 @@ fn key(rest: &str) {
     tracing::info!(calls = KEY_CALLS.load(Relaxed), hits = KEY_HITS.load(Relaxed), "shop diag: key: reads so far");
     KEY_VK.store(vk, Relaxed);
     KEY_UNTIL.store(super::ms() + for_ms.min(5000), Relaxed);
+}
+
+/// Test builds: the player's drivetrain, its wheels' holder and its wheels, logged when they change (for reading
+/// the wheels from outside).
+pub(crate) fn drivetrain_seen(drivetrain: u64) {
+    use std::sync::atomic::AtomicU64;
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    if LAST.swap(drivetrain, Relaxed) == drivetrain {
+        return;
+    }
+    let holder: u64 = super::peek(drivetrain + 8).unwrap_or(0);
+    let count: u32 = super::peek(holder + 0x64).unwrap_or(0);
+    let wheels: Vec<String> = (0..u64::from(count.min(8))).map(|i| format!("{:x}", super::peek::<u64>(holder + 0x2e8 + 8 * i).unwrap_or(0))).collect();
+    tracing::info!(drivetrain = format_args!("{drivetrain:#x}"), holder = format_args!("{holder:#x}"), count, wheels = wheels.join(" "), "shop diag: drivetrain seen");
 }

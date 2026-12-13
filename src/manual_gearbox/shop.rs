@@ -204,7 +204,7 @@ const REFUSED_SHOWN_MS: u64 = 15_000;
 /// Entity places asked by any script: (handle words) -> (times asked, last place); the player's is the most asked.
 static PLACES: Mutex<Option<HashMap<(u64, u64), (u64, [f32; 3])>>> = Mutex::new(None);
 
-/// For the menu: 0 locked (no garage visited yet), 1 ready, 2 opening, 3 open, 4 closing, 5 ready after
+/// For the menu: 0 locked (the game not ready yet), 1 ready, 2 opening, 3 open, 4 closing, 5 ready after
 /// the garage would not take the car, 6 ready after the garage could not be got ready.
 pub(crate) fn status() -> u8 {
     if LEAVING_AT.load(Relaxed) != 0 {
@@ -295,41 +295,6 @@ fn checked(rva: u64, head: &[u8]) -> Option<u64> {
     (b != 0 && head.iter().enumerate().all(|(i, h)| peek::<u8>(b + rva + i as u64) == Some(*h))).then_some(b + rva)
 }
 
-/// The last garage (zone and spot), kept between games: `%LOCALAPPDATA%\ManualVI\garage.txt`.
-fn saved_file() -> Option<std::path::PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("ManualVI").join("garage.txt"))
-}
-
-fn save() {
-    let (z, s) = (ZONE.load(Relaxed), spot());
-    if z == 0 { return; }
-    let mut text = format!("zone={z:x}\r\nspot={} {} {}\r\n", s[0], s[1], s[2]);
-    let g = [GUID[0].load(Relaxed), GUID[1].load(Relaxed)];
-    if g[0] != 0 { text += &format!("place={:x} {:x}\r\n", g[0], g[1]); }
-    let v = [VOLUMES[0].load(Relaxed), VOLUMES[1].load(Relaxed)];
-    if v[0] != 0 && v[1] != 0 { text += &format!("volumes={:x} {:x}\r\n", v[0], v[1]); }
-    std::thread::spawn(move || {
-        if let Some(p) = saved_file() {
-            let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
-            let _ = std::fs::write(p, text);
-        }
-    });
-}
-
-fn load() {
-    let Some(text) = saved_file().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
-    let get = |k: &str| text.lines().find_map(|l| l.trim().strip_prefix(k).map(str::trim).map(str::to_owned));
-    let zone = get("zone=").and_then(|v| u64::from_str_radix(&v, 16).ok()).unwrap_or(0);
-    let spot: Vec<f32> = get("spot=").map(|v| v.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
-    if zone == 0 || spot.len() != 3 || !spot.iter().all(|v| v.is_finite()) || spot[0].abs() <= 10.0 { return; }
-    ZONE.store(zone, Relaxed);
-    for i in 0..3 { SPOT_AT[i].store(spot[i].to_bits() as u64, Relaxed); }
-    let pair = |k: &str| -> Vec<u64> { get(k).map(|v| v.split_whitespace().filter_map(|x| u64::from_str_radix(x, 16).ok()).collect()).unwrap_or_default() };
-    if let [a, b] = pair("place=")[..] { GUID[0].store(a, Relaxed); GUID[1].store(b, Relaxed); }
-    if let [a, b] = pair("volumes=")[..] { VOLUMES[0].store(a, Relaxed); VOLUMES[1].store(b, Relaxed); }
-    far_defaults();
-    tracing::info!(zone = format_args!("{:x}", zone as u32), "garage menu: last garage read");
-}
 
 /// Hooks the game's code once (called often from the menu's thread: cheap after).
 pub(crate) fn install() {
@@ -363,9 +328,9 @@ pub(crate) fn install() {
     };
     match r {
         Ok(()) => {
-            load();
+            use_known();
             HOOKED.store(1, Relaxed);
-            tracing::info!("garage menu: ready once a garage is visited");
+            tracing::info!("garage menu: ready");
         }
         Err(e) => {
             HOOKED.store(2, Relaxed);
@@ -428,6 +393,10 @@ fn zone_event(handler: u32, args: u64, argc: u32) -> Option<*mut [u32; 3]> {
 
 /// Before a native call: while the garage runs for us, places near its spot move to where the car stands.
 unsafe extern "C" fn on_native_pre(regs: *mut Regs) {
+    {
+        let (handler, args, _, argc, _) = native_slots(regs);
+        super::susp::native_pre(handler, args, argc);
+    }
     inject_pre(regs);
     if MOVING.load(Relaxed) == 0 { return; }
     {
@@ -456,6 +425,7 @@ unsafe extern "C" fn on_native(regs: *mut Regs) {
     let (handler, args, ret, argc, retc) = native_slots(regs);
     #[cfg(feature = "shop-diag")]
     super::shop_diag::native(handler, args, ret, argc, retc);
+    super::susp::native_post(handler, args, ret, argc, retc);
     far_native(handler, args, ret, argc, retc);
     inject_post(handler, args, ret, argc, retc);
     anchor_post(handler, args, argc, ret, retc);
@@ -516,17 +486,6 @@ unsafe extern "C" fn on_native(regs: *mut Regs) {
             // SAFETY: the call's data buffer, just filled.
             let d = unsafe { *data };
             if d[2] & 0xff == 1 { LAST_ENTERED.store(d[0] as u64 | (d[1] as u64) << 32, Relaxed); LAST_ENTERED_TID.store(u64::from(tid), Relaxed); }
-        }
-        if handler == SPOT_CALL && argc >= 2 && SPOT_LEARNT.swap(1, Relaxed) == 0 {
-            let (a0, a1) = (peek::<u64>(args).unwrap_or(0), peek::<u64>(args + 8).unwrap_or(0));
-            let at = [f32::from_bits(a0 as u32), f32::from_bits((a0 >> 32) as u32), f32::from_bits(a1 as u32)];
-            if at.iter().all(|v| v.is_finite()) && at[0].abs() > 10.0 {
-                for i in 0..3 { SPOT_AT[i].store(at[i].to_bits() as u64, Relaxed); }
-                tracing::info!(x = at[0], y = at[1], z = at[2], "garage menu: garage spot learnt");
-                save();
-            } else {
-                SPOT_LEARNT.store(0, Relaxed);
-            }
         }
     }
     // Our copy's first zone event, when armed: "entered the garage's zone".
@@ -599,13 +558,8 @@ unsafe extern "C" fn on_store_byte(regs: *mut Regs, _rsi: u64) {
         let ours = tid != 0 && tid as u64 == OUR_TID.load(Relaxed);
         #[cfg(feature = "shop-diag")]
         super::shop_diag::state(ours, tid, target, old, value);
-        // A real visit starting (0 -> 1): the zone it entered is the garage's (only its first state machine's).
+        // A real visit starting (0 -> 1).
         if !ours && old == 0 && value == 1 && MOVING.load(Relaxed) == 0 && HOLD.load(Relaxed) == 0 {
-            let z = LAST_ENTERED.load(Relaxed);
-            if z != 0 && LAST_ENTERED_TID.load(Relaxed) == u64::from(tid) && ZONE_OPEN.swap(0, Relaxed) != 0 && ZONE.swap(z, Relaxed) != z {
-                SPOT_LEARNT.store(0, Relaxed);
-                tracing::info!(zone = format_args!("{:x}", z as u32), "garage menu: garage learnt");
-            }
         }
         // Our copy took the car it was given (1 -> 2).
         if ours && old == 1 && value == 2 { GIVEN_AT.store(0, Relaxed); }
@@ -868,6 +822,21 @@ pub(crate) fn spot_now() -> [f32; 3] {
 const KNOWN_ZONE: u64 = 0x138C_62F9_8706_7994;
 const KNOWN_GUID: [u64; 2] = [0x4901_11EB_86E7_4883, 0x26A7_952F_ABD1_A19E];
 const KNOWN_VOLUMES: [(u32, u32); 2] = [(0x4AF2_946E, 0x81BD_5C83), (0xABEF_C500, 0x8706_7994)];
+const KNOWN_SPOT: [f32; 3] = [-1604.8757, 388.27832, 2.347638];
+
+/// The garage opened is always this one (Vice Auto Customs): its zone, spot, place and volumes. Other
+/// garages are not learnt: a visit to one gave a zone whose place was never known, and the menu then
+/// opened nowhere.
+fn use_known() {
+    ZONE.store(KNOWN_ZONE, Relaxed);
+    for i in 0..3 { SPOT_AT[i].store(u64::from(KNOWN_SPOT[i].to_bits()), Relaxed); }
+    SPOT_LEARNT.store(1, Relaxed);
+    GUID[0].store(KNOWN_GUID[0], Relaxed);
+    GUID[1].store(KNOWN_GUID[1], Relaxed);
+    for (i, (n, name)) in KNOWN_VOLUMES.iter().enumerate() {
+        VOLUMES[i].store(u64::from(*n) | u64::from(*name) << 32, Relaxed);
+    }
+}
 
 /// Natives and functions used (first bytes checked before each use).
 const MAKE_PLACE: u64 = 0x4A9_65A0;
@@ -900,11 +869,6 @@ const VOLUME_IDS_CAP: u64 = 0xAB5_D238;
 const VOLUME_IDS: u64 = 0xAB5_D240;
 const SPHERE: u32 = 0xD6B1_6E1E;
 const VOLUME_RADIUS: f32 = 40.0;
-/// worldshops' two volume questions (native, code offset): number -> name, name -> number.
-const NAME_OF: u32 = 0x3C1_9880;
-const NAME_OF_AT: u64 = 0x5_B0EE;
-const NUMBER_OF: u32 = 0x3C1_9990;
-const NUMBER_OF_AT: u64 = 0x3_CEE3;
 
 static GUID: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 /// The garage's volumes: number | name << 32 (0 unknown).
@@ -917,17 +881,6 @@ static FAR_STEP: AtomicU8 = AtomicU8::new(0);
 static VOLUMES_MADE: AtomicU8 = AtomicU8::new(0);
 static VOLUMES_DROP: AtomicU8 = AtomicU8::new(0);
 
-/// The known garage's far data, when the saved garage is that one and nothing else was saved.
-fn far_defaults() {
-    if ZONE.load(Relaxed) != KNOWN_ZONE { return; }
-    if GUID[0].load(Relaxed) == 0 {
-        GUID[0].store(KNOWN_GUID[0], Relaxed);
-        GUID[1].store(KNOWN_GUID[1], Relaxed);
-    }
-    for (i, (n, name)) in KNOWN_VOLUMES.iter().enumerate() {
-        if VOLUMES[i].load(Relaxed) == 0 { VOLUMES[i].store(u64::from(*n) | u64::from(*name) << 32, Relaxed); }
-    }
-}
 
 /// Everything a far opening needs is known.
 fn far_ready() -> bool {
@@ -940,7 +893,7 @@ fn head_ok(rva: u64, head: &[u8; 8]) -> bool {
 }
 
 /// Calls a native handler with its own result slots (the game's natives check the count at +0x10).
-fn call_with(at: u64, args: &mut [u64]) -> [u64; 4] {
+pub(crate) fn call_with(at: u64, args: &mut [u64]) -> [u64; 4] {
     let mut ret = [0u64; 4];
     let mut ctx = Native { args: args.as_mut_ptr(), ret: ret.as_mut_ptr(), argc: args.len() as i32, _rest: [0; 0x2c] };
     // SAFETY: the game's handler, its first bytes checked by the caller; a context laid out as the game's.
@@ -1097,19 +1050,6 @@ fn far_native(handler: u32, args: u64, ret: u64, argc: u32, retc: u32) {
         // SAFETY: the call's result slot, just written.
         if hash == MAIN && code_at(obj) == PLACE_VALID_AT { unsafe { *(ret as *mut u64) = 0 }; }
         return;
-    }
-    // A real visit (our volumes not standing): the garage's volume numbers and names.
-    if (handler == NAME_OF || handler == NUMBER_OF) && VOLUMES_MADE.load(Relaxed) == 0 && argc > 0 && retc > 0 && ret != 0 {
-        let (hash, tid, obj) = running();
-        if hash != WORLDSHOPS || tid as u64 == OUR_TID.load(Relaxed) { return; }
-        let (arg, answer) = (peek::<u64>(args).unwrap_or(0) as u32, peek::<u64>(ret).unwrap_or(0) as u32);
-        if arg == 0 || answer == 0 { return; }
-        let at = code_at(obj);
-        let (i, pair) = if handler == NAME_OF && at == NAME_OF_AT { (0, (arg, answer)) }
-            else if handler == NUMBER_OF && at == NUMBER_OF_AT && arg == zone().0 { (1, (answer, arg)) }
-            else { return };
-        let v = u64::from(pair.0) | u64::from(pair.1) << 32;
-        if VOLUMES[i].swap(v, Relaxed) != v { save(); }
     }
 }
 
