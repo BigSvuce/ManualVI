@@ -18,7 +18,7 @@ use super::{base, peek};
 use super::hook::Regs;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
 
 /// Where the game's code finds its TLS array: larp rewrites the game's `gs:[0x58]` reads into calls to a
 /// stub returning `gs:[0x58] + N`, N being the slot the game's image got this run (it changes with what
@@ -230,6 +230,23 @@ pub(crate) fn status() -> u8 {
     }
 }
 
+/// The shop machine on its way to the menu, the one at the menu (0: none), the script thread it belongs
+/// to and when that thread last ran (ms).
+static MENU_COMING: AtomicU64 = AtomicU64::new(0);
+static MENU_MACHINE: AtomicU64 = AtomicU64::new(0);
+static MENU_TID: AtomicU64 = AtomicU64::new(0);
+static MENU_ALIVE: AtomicU64 = AtomicU64::new(0);
+/// How long a garage's menu counts as up after its script last ran (ms): a script that ended without
+/// leaving its menu must not hold the buttons for good.
+const MENU_ALIVE_MS: u64 = 1_000;
+
+/// Whether a garage's tuning menu is up (a visit to a garage, or the menu opened from the mod's): the pad's
+/// buttons are the menu's then, not the gearbox's.
+pub(crate) fn menu_up() -> bool {
+    MOVING.load(Relaxed) != 0
+        || MENU_MACHINE.load(Relaxed) != 0 && super::ms().saturating_sub(MENU_ALIVE.load(Relaxed)) < MENU_ALIVE_MS
+}
+
 /// From the menu: opens the garage menu where the car is (when ready).
 pub(crate) fn open() {
     if !matches!(status(), 1 | 5 | 6) { return; }
@@ -403,6 +420,7 @@ unsafe extern "C" fn on_native_pre(regs: *mut Regs) {
         let (handler, args, _, argc, _) = native_slots(regs);
         making_pre(handler, args, argc);
         view_pre(handler, args, argc);
+        fixed_camera_pre(handler, args, argc);
         scene_pre(handler, args, argc);
     }
     if CAR_AT[0].load(Relaxed) == 0 { return; }
@@ -426,6 +444,10 @@ unsafe extern "C" fn on_native(regs: *mut Regs) {
     #[cfg(feature = "shop-diag")]
     super::shop_diag::native(handler, args, ret, argc, retc);
     super::susp::native_post(handler, args, ret, argc, retc);
+    // The script whose menu is up is running (it asks each frame whether it is to end).
+    if handler == EXIT_ASKED && MENU_MACHINE.load(Relaxed) != 0 && u64::from(running().1) == MENU_TID.load(Relaxed) {
+        MENU_ALIVE.store(super::ms(), Relaxed);
+    }
     far_native(handler, args, ret, argc, retc);
     inject_post(handler, args, ret, argc, retc);
     anchor_post(handler, args, argc, ret, retc);
@@ -567,6 +589,18 @@ unsafe extern "C" fn on_store_byte(regs: *mut Regs, _rsi: u64) {
         if ours && value == 0 && (old == 1 || old == 9) && LEAVING_AT.load(Relaxed) != 0 { leave_done(); }
         // The menu left (5 -> 7): the drive out waits for the real "left the zone".
         if old == 5 && value == 7 { HOLD.store(0, Relaxed); }
+        // A garage's menu up, the game's own visit or ours: the shop's machine, which came by the drive in
+        // (2 -> 3), reaches the menu (4 -> 5) and stays there until the menu is left.
+        if old == 2 && value == 3 { MENU_COMING.store(target, Relaxed); }
+        if old == 4 && value == 5 && MENU_COMING.load(Relaxed) == target {
+            MENU_TID.store(u64::from(tid), Relaxed);
+            MENU_ALIVE.store(super::ms(), Relaxed);
+            MENU_MACHINE.store(target, Relaxed);
+            tracing::info!(tid, "garage menu: a garage's menu is up (the pad's buttons are the menu's)");
+        } else if MENU_MACHINE.load(Relaxed) == target && value != 5 {
+            MENU_MACHINE.store(0, Relaxed);
+            tracing::info!(tid, "garage menu: the garage's menu is left");
+        }
         // The visit over (9 -> 0).
         if old == 9 && value == 0 {
             ZONE_OPEN.store(1, Relaxed);
@@ -1259,6 +1293,30 @@ static SCENE_CAMERA: AtomicU64 = AtomicU64::new(0);
 static OPENED_AT: AtomicU64 = AtomicU64::new(0);
 static VIEW_LINES: AtomicU64 = AtomicU64::new(0);
 
+// ---- The garage's own fixed camera: left off ----
+//
+// Given its garage, worldshops switches the garage's placed camera on (0x3cd6d50 with the camera of each
+// name of the garage's list, at 0x41d4b; off again when the garage is left). It stands at the real garage,
+// and is what shows whenever the menu shows no camera of its own: at the menu's opening and in the rows
+// that look at the whole car (Full Kits). For our garage, far from the real one, it is left off.
+const FIXED_CAMERA: u32 = 0x3CD_6D50;
+const FIXED_CAMERA_AT: u64 = 0x4_1D4B;
+/// 0: the fixed camera as the game has it, the scene's camera kept at the opening; 1: the fixed camera left
+/// off; 2: left off, and the scene's camera kept at the opening.
+pub(crate) static VIEW_MODE: AtomicU8 = AtomicU8::new(1);
+static FIXED_LINES: AtomicU64 = AtomicU64::new(0);
+
+fn fixed_camera_pre(handler: u32, args: u64, argc: u32) {
+    if handler != FIXED_CAMERA || args == 0 || argc < 3 || VIEW_MODE.load(Relaxed) == 0 { return; }
+    let Some(obj) = ours_moving() else { return };
+    if code_at(obj) != FIXED_CAMERA_AT || peek::<u32>(args + 16) == Some(0) { return; }
+    // SAFETY: the call's third argument slot (on / off) on the script's stack.
+    unsafe { *((args + 16) as *mut u64) = 0; }
+    if FIXED_LINES.fetch_add(1, Relaxed) < 8 {
+        tracing::info!(camera = format_args!("{:x}", peek::<u64>(args).unwrap_or(0)), "garage menu: the garage's fixed camera is left off");
+    }
+}
+
 /// Whether this native call is our garage's, while it runs: its running object.
 fn ours_moving() -> Option<u64> {
     if MOVING.load(Relaxed) == 0 { return None; }
@@ -1268,7 +1326,7 @@ fn ours_moving() -> Option<u64> {
 
 /// Before a native call: the menu's "stop showing script cameras" shows the scene's camera instead.
 fn view_pre(handler: u32, args: u64, argc: u32) {
-    if handler != SHOW_CAMERAS || args == 0 || argc == 0 { return; }
+    if handler != SHOW_CAMERAS || args == 0 || argc == 0 || VIEW_MODE.load(Relaxed) == 1 { return; }
     let camera = SCENE_CAMERA.load(Relaxed);
     if camera == 0 { return; }
     let Some(obj) = ours_moving() else { return };
@@ -1394,13 +1452,85 @@ fn making_begins() {
 
 /// Before a native call: the menu's first "stop showing script cameras" is the end of its making.
 fn making_pre(handler: u32, args: u64, argc: u32) {
-    if handler != SHOW_CAMERAS || args == 0 || argc == 0 || MAKING_SINCE.load(Relaxed) == 0 { return; }
+    if handler == TAB_VIEW {
+        if args != 0 && argc != 0 && ours_moving().is_some_and(|obj| code_at(obj) == TAB_VIEW_AT) { TABS.fetch_add(1, Relaxed); }
+        return;
+    }
+    if handler != SHOW_CAMERAS || args == 0 || argc == 0 { return; }
     let Some(obj) = ours_moving() else { return };
-    if !MENU_HIDES_AT.contains(&code_at(obj)) { return; }
+    let at = code_at(obj);
+    if !MENU_HIDES_AT.contains(&at) { return; }
+    if at == MENU_HIDES_AT[0] { VIEWS.fetch_add(1, Relaxed); }
     let since = MAKING_SINCE.swap(0, Relaxed);
     if since == 0 { return; }
     tracing::info!(ms = super::ms().saturating_sub(since), waits_skipped = MAKING_SKIPS.load(Relaxed), frames = MAKING_TURNS.load(Relaxed),
         "garage menu: the menu is made");
+    frame_the_car();
+}
+
+/// A tab entered names its view to the menu's camera (the native, and where the script calls it), and the
+/// camera's manager then changes its view ([`MENU_HIDES_AT`]'s first): both counted, for [`frame_the_car`].
+const TAB_VIEW: u32 = 0x4BF_9490;
+const TAB_VIEW_AT: u64 = 0x93_8100;
+static TABS: AtomicU32 = AtomicU32::new(0);
+static VIEWS: AtomicU32 = AtomicU32::new(0);
+
+/// The pad's buttons for the tab before and the tab after (XInput's), how long one is held (ms), how long
+/// the menu is left alone first, and how long a tab and a view are waited for.
+const TAB_BEFORE: u16 = 0x0100;
+const TAB_AFTER: u16 = 0x0200;
+const TAP_MS: u64 = 80;
+const TAP_AFTER_MS: u64 = 150;
+const TAB_WAIT_MS: u64 = 600;
+const VIEW_WAIT_MS: u64 = 2_500;
+static TAP: AtomicU32 = AtomicU32::new(0);
+static TAP_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+/// The pad buttons (XInput's) the game is given as held just now: the mod's own presses in the garage menu.
+pub(crate) fn pad_tap() -> u16 {
+    if TAP_UNTIL.load(Relaxed) != 0 && super::ms() < TAP_UNTIL.load(Relaxed) { TAP.load(Relaxed) as u16 } else { 0 }
+}
+
+/// The menu's camera frames the car (around it, turned by the stick) only when its view changes: at the
+/// opening it has no frame, and away from the garage it showed the garage itself until the player went to
+/// another tab's view and back. So that is done for them as the menu opens: the tab before (the last one,
+/// with a view of its own), and once the camera has changed its view, the tab after (the first again).
+fn frame_the_car() {
+    std::thread::spawn(|| {
+        let nap = |ms: u64| std::thread::sleep(std::time::Duration::from_millis(ms));
+        let began = super::ms();
+        nap(TAP_AFTER_MS);
+        for (i, button) in [TAB_BEFORE, TAB_AFTER].into_iter().enumerate() {
+            let (tabs, views) = (TABS.load(Relaxed), VIEWS.load(Relaxed));
+            let went = || TABS.load(Relaxed) != tabs || VIEWS.load(Relaxed) != views;
+            // By the pad (whichever is read), and when the menu did not take that, by the keyboard's key.
+            for by_key in [false, true, false, true] {
+                if MOVING.load(Relaxed) == 0 { return; }
+                if by_key {
+                    if !super::keys::tap_tab(i == 1) { continue; }
+                } else {
+                    TAP.store(u32::from(button), Relaxed);
+                    TAP_UNTIL.store(super::ms() + TAP_MS, Relaxed);
+                }
+                for _ in 0..TAB_WAIT_MS / 10 {
+                    if went() { break; }
+                    nap(10);
+                }
+                if went() { break; }
+            }
+            if !went() {
+                tracing::warn!(step = i, "garage menu: the menu did not take the tab button (its camera is left as it is)");
+                return;
+            }
+            // The camera's manager must have seen the other tab's view before the first one is asked again.
+            for _ in 0..VIEW_WAIT_MS / 10 {
+                if VIEWS.load(Relaxed) != views || MOVING.load(Relaxed) == 0 { break; }
+                nap(10);
+            }
+            nap(TAP_MS + 40);
+        }
+        tracing::info!(ms = super::ms().saturating_sub(began), "garage menu: the menu's camera is brought to the car");
+    });
 }
 
 /// After an intrinsic call: while our menu is being made, its awaits of the next frame read as done.

@@ -177,6 +177,12 @@ fn find(map: u64, key: u32) -> Option<u64> {
     found.filter(|&e| peek::<u64>(e + 0x18).is_some_and(|w| (w >> 8) as u8 == 1))
 }
 
+/// Test only: the lists widened or as the game has them.
+#[cfg(feature = "shop-diag")]
+pub(crate) fn test_on(on: bool) {
+    ON.store(u8::from(on), Relaxed);
+}
+
 /// Test only: what the lister gives for the kit `kit`'s wheel kits in a street garage, plain and widened.
 #[cfg(feature = "shop-diag")]
 pub(crate) fn test(kit: u32) {

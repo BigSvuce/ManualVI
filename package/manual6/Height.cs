@@ -68,7 +68,7 @@ namespace Manual6
         // and the name under it.
         const float Side = 110, Gap = 10, StripLeft = 33, StripTop = 708, Pad = 6, Bar = 16, Hint = 190;
         // The lowest and the highest a car is set, centimetres (as manual6.dll keeps them).
-        const int Lowest = -15, Highest = 25;
+        const int Lowest = -25, Highest = 25;
 
         readonly string file;
         readonly Rectangle screen;

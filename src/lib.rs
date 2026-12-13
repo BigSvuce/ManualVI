@@ -272,6 +272,19 @@ unsafe extern "system" fn get_state(slot: u32, state: *mut XINPUT_STATE) -> u32 
             }
         }
     }
+    // The mod's own presses in the garage menu, on the first pad (there or not: one is made up meanwhile).
+    let tap = if slot == 0 && !state.is_null() && INSTALLED.load(Relaxed) { manual_gearbox::shop::pad_tap() } else { 0 };
+    if tap != 0 {
+        // SAFETY: larp's own state block.
+        unsafe {
+            if result != 0 {
+                std::ptr::write_bytes(state, 0, 1);
+                result = 0;
+            }
+            (*state).Gamepad.wButtons |= tap;
+            (*state).dwPacketNumber = (*state).dwPacketNumber.wrapping_add(u32::from(tap));
+        }
+    }
     if result != 0 || state.is_null() || !INSTALLED.load(Relaxed) {
         return result;
     }
@@ -559,6 +572,13 @@ mod sony {
             }
             report[triggers] = report[triggers].max(lt);
             report[triggers + 1] = report[triggers + 1].max(rt);
+        }
+        // The mod's own presses in the garage menu (L1, R1), on this pad too.
+        let tap = manual_gearbox::shop::pad_tap();
+        for (x, mask) in [(0x0100u16, 0x01u8), (0x0200, 0x02)] {
+            if tap & x != 0 {
+                report[buttons + 1] |= mask;
+            }
         }
         let mut bits = BUTTONS
             .iter()

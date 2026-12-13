@@ -56,6 +56,7 @@ pub(crate) mod drive;
 pub(crate) mod perf;
 pub(crate) mod tc;
 pub(crate) mod launch;
+pub(crate) mod keys;
 pub(crate) mod shop;
 pub(crate) mod kits;
 pub(crate) mod susp;
@@ -482,7 +483,11 @@ pub fn filter_pad(buttons: u32, left_trigger: f32, right_trigger: f32, now: Inst
     TRIGGERS[0].store(left_trigger.to_bits(), Relaxed);
     TRIGGERS[1].store(right_trigger.to_bits(), Relaxed);
     let mut side = PAD.lock().unwrap_or_else(PoisonError::into_inner);
-    let (mut out, shift, toggled) = step(&mut side, buttons, now, driving(), MANUAL.load(Relaxed), QUICK_SHIFT.load(Relaxed), *KEYS);
+    // In a garage's tuning menu the buttons are the menu's (the shift buttons are its back and its options,
+    // the clutch its tab): the gearbox takes none, as on foot. In manual they used to be taken there, and the
+    // menu could not be worked until the gearbox was switched to automatic.
+    let garage = shop::menu_up();
+    let (mut out, shift, toggled) = step(&mut side, buttons, now, driving() && !garage, MANUAL.load(Relaxed), QUICK_SHIFT.load(Relaxed), *KEYS);
     drop(side);
     // In manual, in a car (by the layer's word when it has one, else the found car): the clutch button is
     // the clutch's alone, held or not, so the game never gets it there (LB, the drive-by weapon, came
@@ -491,7 +496,7 @@ pub fn filter_pad(buttons: u32, left_trigger: f32, right_trigger: f32, now: Inst
         Some(inside) => inside,
         None => driving(),
     };
-    let ours = *CLUTCH_KEY != 0 && MANUAL.load(Relaxed) && in_car;
+    let ours = *CLUTCH_KEY != 0 && MANUAL.load(Relaxed) && in_car && !garage;
     let clutch = ours && buttons & *CLUTCH_KEY != 0;
     if CLUTCH.swap(clutch, Relaxed) != clutch && *LOG {
         tracing::info!(clutch, "manual gearbox: clutch {}", if clutch { "in" } else { "out" });
@@ -608,14 +613,17 @@ struct Finder {
 }
 
 const NEEDED: u32 = 20;
+/// How long after a gas or brake key is pressed or let go the throttle may still be on its way (ms).
+const KEY_SETTLES: u64 = 500;
 
 static FINDER: Mutex<Finder> = Mutex::new(Finder { candidates: Vec::new(), player: 0 });
 
 impl Finder {
     /// `throttle` the update's, `rt` the pad's right trigger, `cut` whether
     /// the game may be holding the throttle shut itself (a shift under way,
-    /// the limiter); whether `gearbox` is the player's.
-    fn see(&mut self, gearbox: u64, throttle: f32, rt: f32, cut: bool, now: u64) -> bool {
+    /// the limiter); `unsure` when a disagreement proves nothing (a gas key just pressed or let go, the
+    /// brake held: it is the gas when the car backs up); whether `gearbox` is the player's.
+    fn see(&mut self, gearbox: u64, throttle: f32, rt: f32, cut: bool, unsure: bool, now: u64) -> bool {
         self.candidates.retain(|c| now.saturating_sub(c.2) < 2000);
         if !self.candidates.iter().any(|c| c.0 == self.player) {
             self.player = 0;
@@ -637,7 +645,7 @@ impl Finder {
             }
         };
         // A shut throttle under a pressed trigger is the game's doing while it shifts or limits.
-        let gain = if gain < 0 && cut && throttle < 0.05 { 0 } else { gain };
+        let gain = if gain < 0 && (unsure || cut && throttle < 0.05) { 0 } else { gain };
         // The player loses its place slowly (a stray update), a stranger at once.
         let cost = if self.player == gearbox { 4 } else { NEEDED };
         let c = &mut self.candidates[at];
@@ -798,7 +806,11 @@ unsafe extern "C" fn update_entered(regs: *mut Regs, rsi: u64) {
     let now = ms();
     let triggers = [f32::from_bits(TRIGGERS[0].load(Relaxed)), f32::from_bits(TRIGGERS[1].load(Relaxed))];
     let cut = b.engaged != b.wanted || (redline > 0.0 && revs_now >= 0.95 * redline);
-    let player = FINDER.lock().unwrap_or_else(PoisonError::into_inner).see(gb, throttle, triggers[1], cut, now);
+    // A driver on the keyboard has no trigger: a gas key held is one pressed ([`keys`]).
+    let (gas_key, brake_key, key_changed) = keys::held(now);
+    let unsure = now.saturating_sub(key_changed) < KEY_SETTLES || brake_key || triggers[0] > 0.05;
+    let seen_rt = if gas_key { 1.0 } else { triggers[1] };
+    let player = FINDER.lock().unwrap_or_else(PoisonError::into_inner).see(gb, throttle, seen_rt, cut, unsure, now);
     if player {
         if PLAYER.swap(gb, Relaxed) != gb {
             HELD.store(-1, Relaxed);
@@ -2044,13 +2056,13 @@ mod tests {
         for i in 0..NEEDED {
             let t = 0.3 + i as f32 * 0.01;
             // Smoothed: a little behind the trigger (seen 0.953 for 0.941, 0.773 for 0.796).
-            player = f.see(0x1000, t - 0.03, t, false, u64::from(i));
-            assert!(!f.see(0x2000, 1.0, t, false, u64::from(i)), "an AI car at full throttle");
+            player = f.see(0x1000, t - 0.03, t, false, false, u64::from(i));
+            assert!(!f.see(0x2000, 1.0, t, false, false, u64::from(i)), "an AI car at full throttle");
         }
         assert!(player);
         // The throttle stops following: no longer.
         for i in 0..20 {
-            player = f.see(0x1000, 0.9, 0.4, false, 200 + i);
+            player = f.see(0x1000, 0.9, 0.4, false, false, 200 + i);
         }
         assert!(!player);
     }
@@ -2062,7 +2074,7 @@ mod tests {
         let mut t = 0;
         let mut tick = |f: &mut Finder, rt: f32, mine: f32, theirs: f32| {
             t += 1;
-            let r = (f.see(me, mine, rt, false, t), f.see(parked, 0.0, rt, false, t), f.see(ai, theirs, rt, false, t));
+            let r = (f.see(me, mine, rt, false, false, t), f.see(parked, 0.0, rt, false, false, t), f.see(ai, theirs, rt, false, false, t));
             r
         };
         // Floored, AI also on the gas: the parked car drops out; nobody is sure yet.
@@ -2085,16 +2097,39 @@ mod tests {
     fn a_shift_or_the_limiter_shutting_the_throttle_keeps_the_player() {
         let mut f = finder();
         for i in 0..NEEDED {
-            f.see(0x1000, 0.5, 0.5, false, u64::from(i));
+            f.see(0x1000, 0.5, 0.5, false, false, u64::from(i));
         }
         // Floored, but the game holds the throttle shut while it shifts: no loss.
         for i in 0..50 {
-            assert!(f.see(0x1000, 0.0, 1.0, true, 100 + i));
+            assert!(f.see(0x1000, 0.0, 1.0, true, false, 100 + i));
         }
         // An AI car at full throttle all along never takes over.
         for i in 0..200 {
-            assert!(!f.see(0x2000, 1.0, 1.0, false, 200 + i));
-            assert!(f.see(0x1000, 1.0, 1.0, false, 200 + i));
+            assert!(!f.see(0x2000, 1.0, 1.0, false, false, 200 + i));
+            assert!(f.see(0x1000, 1.0, 1.0, false, false, 200 + i));
+        }
+    }
+
+    #[test]
+    fn a_driver_on_the_keyboard_is_found_by_the_gas_key() {
+        // No trigger at all: the gas key held reads as a full one, the key let go as a released one.
+        let mut f = Finder { candidates: Vec::new(), player: 0 };
+        let (me, parked, ai) = (0x1000, 0x2000, 0x3000);
+        for i in 0..300u64 {
+            let held = i % 100 < 60;
+            let rt = if held { 1.0 } else { 0.0 };
+            // The throttle takes a moment to follow the key: nothing is held against a car in that time.
+            let since = if held { i % 100 } else { i % 100 - 60 };
+            let mine = if held { (since as f32 * 0.2).min(1.0) } else { (1.0 - since as f32 * 0.2).max(0.0) };
+            let unsure = since < 8;
+            let r = (f.see(me, mine, rt, false, unsure, i), f.see(parked, 0.0, rt, false, unsure, i), f.see(ai, 0.6, rt, false, unsure, i));
+            if i > 80 {
+                assert_eq!(r, (true, false, false), "step {i}");
+            }
+        }
+        // Backing up on the brake key (the game makes it the gas): the car is kept.
+        for i in 300..400u64 {
+            assert!(f.see(me, 0.8, 0.0, false, true, i), "step {i}");
         }
     }
 }

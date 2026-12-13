@@ -67,7 +67,7 @@
 - **ارتفاع السيارة من قائمة الكراج**: في تبويب PRO BUILDS داخل الكراج تطلع خانة جديدة تحت Wheel Kits اسمها
   Suspensions. تدخلها مثل أي خانة ثانية وتلقى ثلاث اختيارات: الأمامي (Front) والخلفي (Rear) والاثنين مع بعض
   (Front & Rear)، وكل واحد مربع فيه الارتفاع بالسنتيمتر. يمين ويسار تنقلك بينها، وفوق وتحت (الأسهم أو أسهم
-  اليد) ترفع وتنزل. الحد من 15 سم تحت إلى 25 سم فوق. الرفع والتنزيل معاينة بس: تشوفه على السيارة على طول
+  اليد) ترفع وتنزل. الحد من 25 سم تحت إلى 25 سم فوق. الرفع والتنزيل معاينة بس: تشوفه على السيارة على طول
   والرقم يصير أصفر، وما يثبت إلا لما تضغط X في اليد (أو Enter أو زر الشراء في الكيبورد). لو طلعت بدون ما
   تضغط ترجع السيارة مثل ما كانت. الاختيار اللي ما له ارتفاع مثبّت مكتوب تحته Not owned، واللي مثبّت مكتوب تحته
   Applied. التثبيت مجاني وما يخصم فلوس، وما يغيّر كفرات السيارة ولا شكلها، والارتفاع ينزاد فوق أي ترتيب كفرات
@@ -167,7 +167,7 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
 - **Ride height from the garage's own list**: the garage's PRO BUILDS tab has a new row under Wheel Kits,
   Suspensions. Open it like any other row and there are three choices: Front, Rear, and Front & Rear, each a
   square with the height in centimetres. Left and right move between them, up and down (arrow keys or the D-pad)
-  raise and lower. The range is from 15 cm down to 25 cm up. Raising and lowering is a preview: the car moves at
+  raise and lower. The range is from 25 cm down to 25 cm up. Raising and lowering is a preview: the car moves at
   once and the number turns amber, and it is only set when you press X on the pad (or Enter, or the keyboard's
   buy key). Leave without pressing it and the car goes back as it was. A choice with no height set reads
   Not owned, a set one reads Applied. Setting is free and takes no money, and changes neither the wheels nor the

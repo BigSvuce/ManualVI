@@ -543,6 +543,17 @@ pub(crate) fn main_turn() {
         return;
     }
     if text.trim() == "cancel" { tracing::info!(status = super::shop::status(), "shop diag: cancel asked by file"); return super::shop::cancel(); }
+    if let Some(v) = text.trim().strip_prefix("cam ") {
+        let mode = v.trim().parse::<u8>().unwrap_or(0);
+        super::shop::VIEW_MODE.store(mode, Relaxed);
+        tracing::info!(mode, "shop diag: view mode");
+        return;
+    }
+    if let Some(v) = text.trim().strip_prefix("widen ") {
+        super::kits::test_on(v.trim() != "0");
+        tracing::info!(on = v.trim(), "shop diag: all styles");
+        return;
+    }
     if text.trim_start().starts_with("call") { return call_native(&text); }
     if text.trim_start().starts_with("post") { return post_created(&text); }
     if text.trim_start().starts_with("volume") { return make_volume(&text); }
@@ -638,7 +649,7 @@ fn call_native(text: &str) {
     let out_at = out.as_mut_ptr() as u64;
     let mut args: Vec<u64> = words.filter_map(|w| if w == "out" { Some(out_at) } else { u64::from_str_radix(w.trim_start_matches("0x"), 16).ok() }).collect();
     let b = super::base();
-    if b == 0 || !(0x4A8_0000..0x4AB_0000).contains(&rva) || peek::<[u8; 2]>(b + rva) != Some([0x56, 0x48]) && peek::<[u8; 2]>(b + rva) != Some([0x56, 0x57]) {
+    if b == 0 || !(0x29C_0000..0x4C0_0000).contains(&rva) || peek::<[u8; 2]>(b + rva).is_none() {
         tracing::warn!(text = %text.trim(), "shop diag: call refused");
         return;
     }

@@ -117,7 +117,7 @@ fn native_ok(at: u64) -> bool {
 }
 
 /// The most a car is lowered and raised, centimetres.
-const LOWEST: i32 = -15;
+const LOWEST: i32 = -25;
 const HIGHEST: i32 = 25;
 /// How fast a wheel's offset is brought to its figure, metres a second.
 const RATE: f32 = 0.25;
@@ -924,7 +924,7 @@ mod tests {
         assert!((offset(10) - 0.10).abs() < 1e-6);
         assert!((offset(-10) + 0.10).abs() < 1e-6);
         assert!((offset(99) - 0.25).abs() < 1e-6);
-        assert!((offset(-99) + 0.15).abs() < 1e-6);
+        assert!((offset(-99) + 0.25).abs() < 1e-6);
     }
 
     #[test]
