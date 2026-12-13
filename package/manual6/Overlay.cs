@@ -168,7 +168,13 @@ namespace Manual6
             Read();
             float dt = lastTick == 0 ? 0.016f : Math.Min(0.1f, (now - lastTick) / 1000f);
             lastTick = now;
-            if (menu != null) menuOpen = menu.Tick(now, dt, set);
+            if (menu != null)
+            {
+                // The menu keeps off the gauge while it is shown, and off its panel too on the gauge's page.
+                menu.Avoid = menu.GaugePage ? (perf != null ? Rectangle.Union(Bounds, perf.Area(Bounds, GaugeScale, set)) : Bounds)
+                    : (target.Driving && set.Show) || demo ? Bounds : Rectangle.Empty;
+                menuOpen = menu.Tick(now, dt, set);
+            }
             float k = 1 - (float)Math.Exp(-dt * 14);
             shown.Driving = target.Driving; shown.Manual = target.Manual; shown.Gear = target.Gear; shown.Refused = target.Refused;
             shown.Clutch = target.Clutch; shown.Drive = target.Drive; shown.Switched = target.Switched; shown.Top = target.Top; shown.Ms = now; shown.Tc = target.Tc; shown.Launch = target.Launch;
@@ -182,7 +188,7 @@ namespace Manual6
             bool want = (target.Driving && set.Show) || gaugePage;
             fade += ((want ? 1f : 0f) - fade) * (1 - (float)Math.Exp(-dt * 8));
             // The performance panel: with the gauge while driving (when it or its power row is on) unless the menu is
-            // open over it, and on the menu's performance page.
+            // open over it, and on the performance rows of the menu's gauge page.
             bool perfPage = menu != null && menu.PerfPage;
             if (perf != null)
                 perf.Tick(now, dt, (target.Driving && set.Show && (set.Perf || set.Power) && !menuOpen) || perfPage, Bounds, GaugeScale, set, menu != null ? menu.Lang : "ar");

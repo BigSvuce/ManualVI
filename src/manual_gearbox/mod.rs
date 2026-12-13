@@ -931,7 +931,7 @@ unsafe extern "C" fn update_entered(regs: *mut Regs, rsi: u64) {
     }
     // The handbrake holds the driven wheels and the game shuts the throttle with it: no drive against it.
     let handbrake = f32::from_bits(HANDBRAKE.load(Relaxed)) > 0.01;
-    let against = player && *RT_THROTTLE && drive < -AGAINST && b.engaged >= b.first && triggers[1] > 0.05 && triggers[0] < 0.05 && !handbrake;
+    let against = player && rt_throttle() && drive < -AGAINST && b.engaged >= b.first && triggers[1] > 0.05 && triggers[0] < 0.05 && !handbrake;
     if against {
         FIXED_AT.store(now, Relaxed);
     }
@@ -941,7 +941,7 @@ unsafe extern "C" fn update_entered(regs: *mut Regs, rsi: u64) {
     // weak engine in a tall gear bogs down as it should.
     // Only the player's car: other cars' updates must not touch the player's clutch.
     if from_drive && player && PLAYER.load(Relaxed) == gb {
-        let forward = player && *RT_THROTTLE && b.engaged >= b.first && triggers[0] < 0.05 && triggers[1] > 0.05 && redline > 0.0 && !handbrake;
+        let forward = player && rt_throttle() && b.engaged >= b.first && triggers[0] < 0.05 && triggers[1] > 0.05 && redline > 0.0 && !handbrake;
         // Where the slipping clutch holds the engine: from idle at a touch of RT to `HOLD` of its top at full RT.
         let top = HOLD * redline;
         let hold = if idle > 0.0 && idle < top { idle + (top - idle) * triggers[1].min(1.0) } else { top };
@@ -1478,6 +1478,18 @@ const BLOCK_GEARBOX: u64 = 0x2a8;
 
 /// On unless `VICTORY_RT_THROTTLE=0`.
 static RT_THROTTLE: LazyLock<bool> = LazyLock::new(|| !std::env::var("VICTORY_RT_THROTTLE").is_ok_and(|v| v == "0" || v == "off"));
+/// The menu's switch for all that helps a slide backwards (menu.ini `slide=0`: off): RT staying the throttle
+/// while the car travels against its gear (off, the game's own way: RT brakes it to a stop first), and with
+/// it the slipping clutch that keeps the driven wheels spinning there.
+static SLIDE_AID: AtomicBool = AtomicBool::new(true);
+
+pub fn set_slide_aid(on: bool) {
+    SLIDE_AID.store(on, Relaxed);
+}
+
+fn rt_throttle() -> bool {
+    *RT_THROTTLE && SLIDE_AID.load(Relaxed)
+}
 /// `VICTORY_RT_LOG=1`: the player's controls in the log, five times a second.
 static RT_LOG: LazyLock<bool> = LazyLock::new(|| true);
 
@@ -1641,7 +1653,7 @@ unsafe extern "C" fn controls_entered(regs: *mut Regs) {
     // SAFETY: as above.
     let handbrake: f32 = unsafe { rd(controls, IN_HANDBRAKE) };
     HANDBRAKE.store(if handbrake.is_finite() { handbrake.to_bits() } else { 0 }, Relaxed);
-    let fix = *RT_THROTTLE
+    let fix = rt_throttle()
         && in_vehicle() != Some(false)
         && SEATED.load(Relaxed)
         && rt > 0.05
@@ -1708,7 +1720,7 @@ static DS_FIX: AtomicU64 = AtomicU64::new(0);
 
 unsafe extern "C" fn drive_step_entered(regs: *mut Regs) {
     let player = PLAYER.load(Relaxed);
-    if player == 0 || !*RT_THROTTLE {
+    if player == 0 || !rt_throttle() {
         return;
     }
     // SAFETY: the thunk's saved registers, during this call.
@@ -1789,7 +1801,7 @@ unsafe extern "C" fn signal_set_entered(regs: *mut Regs) {
     if name != SIG_THROTTLE && name != SIG_BRAKE {
         return;
     }
-    if !*RT_THROTTLE || store == 0 || store != PLAYER_STORE.load(Relaxed) || !pointer_ok(value & !3) {
+    if !rt_throttle() || store == 0 || store != PLAYER_STORE.load(Relaxed) || !pointer_ok(value & !3) {
         return;
     }
     let lt = f32::from_bits(TRIGGERS[0].load(Relaxed));

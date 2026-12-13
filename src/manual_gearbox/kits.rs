@@ -32,7 +32,7 @@ const STYLE_BYTES: usize = 6;
 
 /// 0 not tried, 1 hooked, 2 off (the game's code is not as expected).
 static HOOKED: AtomicU8 = AtomicU8::new(0);
-/// Whether the lists are widened (the self-test turns it off to compare).
+/// Whether the lists are widened (the menu's switch; the self-test turns it off to compare).
 static ON: AtomicU8 = AtomicU8::new(1);
 static STUB: AtomicUsize = AtomicUsize::new(0);
 /// A caller other than the game's is let through (the self-test).
@@ -76,17 +76,17 @@ pub(crate) fn install() {
 unsafe extern "C" fn on_list(regs: *mut Regs) {
     // SAFETY: the trampoline's saved registers, during this call.
     let r = unsafe { &mut *regs };
-    if ON.load(Relaxed) == 0 {
-        return;
-    }
     let known = r.ret == base() + LIST_BACK;
     #[cfg(feature = "shop-diag")]
     let known = known || ANY_CALLER.load(Relaxed) != 0;
     if !known || !super::pointer_ok(r.r9) || !super::pointer_ok(r.r8) {
         return;
     }
-    // SAFETY: the caller's own six bytes of styles, made for this call.
-    unsafe { std::ptr::write_bytes(r.r9 as *mut u8, 0xff, STYLE_BYTES) };
+    // (Off in the menu: the garage's own styles; the ride height's entries join the lists all the same.)
+    if ON.load(Relaxed) != 0 {
+        // SAFETY: the caller's own six bytes of styles, made for this call.
+        unsafe { std::ptr::write_bytes(r.r9 as *mut u8, 0xff, STYLE_BYTES) };
+    }
     let stub = STUB.load(Relaxed) as u64;
     let asked = r.rdx as u32;
     if (asked == WHEEL_KIT || asked == super::susp::CATEGORY) && stub != 0 {
@@ -100,7 +100,7 @@ unsafe extern "C" fn listed(_rax: u64, slot: *mut u64) {
     let (back, out, asked, heights) = CALL.with(|c| c.replace((0, 0, 0, false)));
     // SAFETY: the stub's slot for the real return address.
     unsafe { *slot = back };
-    if asked == WHEEL_KIT {
+    if asked == WHEEL_KIT && ON.load(Relaxed) != 0 {
         add_drift(out);
     }
     // The ride height's three entries: the whole list of their own category (which no car has), and
@@ -177,10 +177,16 @@ fn find(map: u64, key: u32) -> Option<u64> {
     found.filter(|&e| peek::<u64>(e + 0x18).is_some_and(|w| (w >> 8) as u8 == 1))
 }
 
+/// The menu's switch (menu.ini `kits=0`: off): every style's options and the drift setup in any garage, or
+/// the lists as the game has them. A garage reads them as its menu opens.
+pub(crate) fn set_on(on: bool) {
+    ON.store(u8::from(on), Relaxed);
+}
+
 /// Test only: the lists widened or as the game has them.
 #[cfg(feature = "shop-diag")]
 pub(crate) fn test_on(on: bool) {
-    ON.store(u8::from(on), Relaxed);
+    set_on(on);
 }
 
 /// Test only: what the lister gives for the kit `kit`'s wheel kits in a street garage, plain and widened.

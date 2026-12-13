@@ -99,6 +99,15 @@ namespace Manual6
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040);
             }
             float k = Math.Max(0.6f, scale);
+            var at = Area(gauge, scale, set);
+            if (Bounds != at) Bounds = at;
+            using (var bmp = Draw(k, set, lang)) Present(bmp, fade * set.Opacity);
+        }
+
+        // Where the panel stands for the gauge at `gauge` (shown or not): the menu keeps off it on the gauge's page.
+        public Rectangle Area(Rectangle gauge, float scale, GaugeSettings set)
+        {
+            float k = Math.Max(0.6f, scale);
             upper = set.Perf || !set.Power;
             H = upper ? BASE + (set.Power ? POWER : 0) : ALONE;
             int pw = (int)Math.Ceiling((W + 16) * k), ph = (int)Math.Ceiling((H + 16) * k);
@@ -108,8 +117,7 @@ namespace Manual6
             int y = top ? gauge.Bottom + gap : gauge.Y - ph - gap;
             x = Math.Max(screen.X, Math.Min(screen.Right - pw, x));
             y = Math.Max(screen.Y, Math.Min(screen.Bottom - ph, y));
-            if (Left != x || Top != y || Width != pw || Height != ph) Bounds = new Rectangle(x, y, pw, ph);
-            using (var bmp = Draw(k, set, lang)) Present(bmp, fade * set.Opacity);
+            return new Rectangle(x, y, pw, ph);
         }
 
         static GraphicsPath Round(RectangleF r, float rad)

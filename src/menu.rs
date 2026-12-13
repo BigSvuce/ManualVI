@@ -7,9 +7,9 @@
 //! The menu's state goes to `Larp\logs\manual6-menu.txt` for the display (Menu.cs draws it, in the app's
 //! language); the gauge's settings to `%LOCALAPPDATA%\ManualVI\gauge.ini`, which ManualVI.exe writes too.
 //!
-//! Three pages: the main one (driving, and rows that open the others: Enter, Right or A), the gauge's and the
-//! menu's own (its language, place and size, in `%LOCALAPPDATA%\ManualVI\menu.ini`). Escape, Backspace or B go
-//! back from those.
+//! Three pages: the main one (driving, the garage, rows that open the others: Enter, Right or A, and the
+//! language last), the gauge's (with the performance panel's rows) and the menu's own (its place and size, in
+//! `%LOCALAPPDATA%\ManualVI\menu.ini`). Escape, Backspace or B go back from those.
 //!
 //! New rows: a variant in [`Row`], its place in [`MAIN`] or [`GAUGE`], what Left / Right do in [`Menu::change`], its
 //! value in [`Menu::write_state`], and its label and values in Menu.cs.
@@ -44,8 +44,11 @@ enum Row {
     Tc,
     /// Launch control's revs (menu.ini `launch=`, percent of the top; 0 off).
     Launch,
-    /// Opens the performance page: the panel on / off, its power and torque on / off, and a reset of the figures.
-    Perf,
+    /// All that helps a slide backwards (menu.ini `slide=0`: off, the game's own way).
+    SlideAid,
+    /// Every style's options and the drift setup in any garage (menu.ini `kits=0`: the game's own lists).
+    Kits,
+    /// The performance panel on / off, its power and torque on / off, and a reset of the figures: on the gauge's page.
     PerfShow,
     /// The engine's power and torque in the panel (gauge.ini `power=0`: hidden).
     PerfPower,
@@ -73,12 +76,36 @@ enum Row {
     MenuY,
 }
 
-const MAIN: [Row; 9] = [Row::Drive, Row::Manual, Row::QuickShift, Row::Tc, Row::Launch, Row::Perf, Row::Garage, Row::Gauge, Row::Menu];
-const PERF: [Row; 3] = [Row::PerfShow, Row::PerfPower, Row::PerfReset];
-const MENU_ROWS: [Row; 5] = [Row::MenuLang, Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY];
+const MAIN: [Row; 11] = [
+    Row::Drive,
+    Row::Manual,
+    Row::QuickShift,
+    Row::Tc,
+    Row::Launch,
+    Row::SlideAid,
+    Row::Garage,
+    Row::Kits,
+    Row::Gauge,
+    Row::Menu,
+    Row::MenuLang,
+];
+const MENU_ROWS: [Row; 4] = [Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY];
 /// The moves' range in steps; a step is half a percent of the screen (Gauges.cs, Menu.cs).
 const NUDGE: i32 = 80;
-const GAUGE: [Row; 9] = [Row::Show, Row::Style, Row::Theme, Row::Size, Row::Opacity, Row::Units, Row::Place, Row::GaugeX, Row::GaugeY];
+const GAUGE: [Row; 12] = [
+    Row::Show,
+    Row::Style,
+    Row::Theme,
+    Row::Size,
+    Row::Opacity,
+    Row::Units,
+    Row::PerfShow,
+    Row::PerfPower,
+    Row::PerfReset,
+    Row::Place,
+    Row::GaugeX,
+    Row::GaugeY,
+];
 
 const STYLES: [&str; 5] = ["dual", "round", "digital", "sport", "minimal"];
 const THEMES: [&str; 6] = ["purple", "blue", "red", "green", "white", "gold"];
@@ -95,7 +122,6 @@ const MENU_SIZE: (i32, i32) = (70, 150);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Main,
-    Perf,
     Gauge,
     Menu,
 }
@@ -219,7 +245,19 @@ impl Menu {
         manual_gearbox::tc::LEVEL.store(m.tc_level(), Relaxed);
         manual_gearbox::launch::PERCENT.store(m.launch(), Relaxed);
         manual_gearbox::set_quick_shift(m.quick_shift());
+        manual_gearbox::set_slide_aid(m.slide_aid());
+        manual_gearbox::kits::set_on(m.kits());
         m
+    }
+
+    /// The backward slide's helpers on (on unless menu.ini says `slide=0`).
+    fn slide_aid(&self) -> bool {
+        self.look.get("slide") != Some("0")
+    }
+
+    /// Every garage option open (on unless menu.ini says `kits=0`).
+    fn kits(&self) -> bool {
+        self.look.get("kits") != Some("0")
     }
 
     /// Quick shift on (off unless menu.ini says `quickshift=1`).
@@ -244,7 +282,6 @@ impl Menu {
     fn rows(&self) -> &'static [Row] {
         match self.page {
             Page::Main => &MAIN,
-            Page::Perf => &PERF,
             Page::Gauge => &GAUGE,
             Page::Menu => &MENU_ROWS,
         }
@@ -254,7 +291,6 @@ impl Menu {
         let rows = self.rows();
         let row = rows[self.sel.min(rows.len() - 1)];
         let opens = match row {
-            Row::Perf => Some(Page::Perf),
             Row::Gauge => Some(Page::Gauge),
             Row::Menu => Some(Page::Menu),
             _ => None,
@@ -268,11 +304,7 @@ impl Menu {
                 self.sel = 0;
             }
             Nav::Back if self.open && self.page != Page::Main => {
-                let from = match self.page {
-                    Page::Perf => Row::Perf,
-                    Page::Gauge => Row::Gauge,
-                    _ => Row::Menu,
-                };
+                let from = if self.page == Page::Gauge { Row::Gauge } else { Row::Menu };
                 self.page = Page::Main;
                 self.sel = MAIN.iter().position(|r| *r == from).unwrap_or(0);
             }
@@ -327,7 +359,23 @@ impl Menu {
                 tracing::info!(on, "manual6: quick shift (menu)");
                 return;
             }
-            Row::Gauge | Row::Menu | Row::Perf => return,
+            Row::SlideAid => {
+                let on = !self.slide_aid();
+                self.look.set("slide", if on { "1" } else { "0" });
+                self.look_dirty = true;
+                manual_gearbox::set_slide_aid(on);
+                tracing::info!(on, "manual6: backward slide helpers (menu)");
+                return;
+            }
+            Row::Kits => {
+                let on = !self.kits();
+                self.look.set("kits", if on { "1" } else { "0" });
+                self.look_dirty = true;
+                manual_gearbox::kits::set_on(on);
+                tracing::info!(on, "manual6: every garage option open (menu)");
+                return;
+            }
+            Row::Gauge | Row::Menu => return,
             Row::Launch => {
                 let steps = &manual_gearbox::launch::STEPS;
                 let i = steps.iter().position(|s| *s == self.launch()).unwrap_or(0) as i32;
@@ -447,7 +495,7 @@ impl Menu {
     fn write_state(&self) {
         let (wanted, own) = (drive::WANTED.load(Relaxed), drive::OWN.load(Relaxed));
         let text = format!(
-            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
+            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nslide={}\r\nkits={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
             u8::from(self.open),
             format!("{:?}", self.page).to_lowercase(),
             self.sel,
@@ -459,6 +507,8 @@ impl Menu {
             u8::from(self.quick_shift()),
             self.tc_level(),
             self.launch(),
+            u8::from(self.slide_aid()),
+            u8::from(self.kits()),
             self.gauge.place().map_or("custom", |i| PLACES[i]),
             self.lang(),
             MENU_PLACES[self.look.pick("place", &MENU_PLACES, 0)],
@@ -805,6 +855,12 @@ mod tests {
         m.press(Nav::Toggle);
         m.press(Nav::Up);
         assert_eq!(m.sel, MAIN.len() - 1);
+        assert_eq!(MAIN[m.sel], Row::MenuLang, "the language is the last row of the main page");
+        m.press(Nav::Ok);
+        assert_eq!(m.lang(), "en");
+        m.press(Nav::Left);
+        assert_eq!(m.lang(), "ar");
+        m.press(Nav::Up);
         assert_eq!(MAIN[m.sel], Row::Menu);
         m.press(Nav::Up);
         assert_eq!(MAIN[m.sel], Row::Gauge);
@@ -822,14 +878,12 @@ mod tests {
         m.page = Page::Gauge;
         m.press(Nav::Toggle);
         assert!(m.open && m.page == Page::Main, "opens on the main page");
-        // The menu's page: language, place, size.
+        // The menu's page: size, place, moves.
+        m.press(Nav::Up);
         m.press(Nav::Up);
         assert_eq!(MAIN[m.sel], Row::Menu);
         m.press(Nav::Right);
         assert_eq!(m.page, Page::Menu);
-        m.press(Nav::Ok);
-        assert_eq!(m.lang(), "en");
-        m.press(Nav::Down);
         m.press(Nav::Right);
         assert_eq!(m.look.get("size"), Some("1.1"));
         m.press(Nav::Down);

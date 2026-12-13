@@ -45,8 +45,9 @@
 - **عداد القير**: عداد فوق اللعبة وأنت سايق، فيه القير والسرعة (الحقيقية من فيزياء اللعبة) والـ rpm والبنزين ونوع الدفع، ويشتغل
   مع ملء الشاشة. شكله ولونه وحجمه ووضوحه ومكانه ووحدة السرعة تغيّرها من صفحة العداد في المنيو أو في البرنامج. يطلع وأنت راكب سيارة ويختفي لما تنزل أو توقف اللعبة (للحين
   ممكن يرمش أحياناً أو يتأخر في الاختفاء، وبنصلحه في تحديث جاي).
-- **المنيو داخل اللعبة** (R1 + ← أو Home): نوع الدفع، وتشغيل القير العادي وإطفاؤه، وزر "إعدادات العداد" يفتح صفحة
-  العداد، وزر "إعدادات المنيو" فيه لغة المنيو (عربي أو إنجليزي) ومكانه (يسار، بالنص، يمين) وحجمه (✕ أو Enter يدخل، ○ أو Esc يرجع). وهو مفتوح، أزراره ما توصل للعبة (ما يطلع الجوال).
+- **المنيو داخل اللعبة** (R1 + ← أو Home): كل خيار له أيقونة وتحت الخيارات سطر يشرح الخيار اللي أنت عليه. فيه نوع الدفع، وتشغيل
+  القير العادي وإطفاؤه، وزر "العداد ولوحة الأداء" يفتح صفحة العداد ومعها إعدادات لوحة الأداء، وزر "إعدادات المنيو" فيه
+  مكان المنيو (يسار، بالنص، يمين) وحجمه، واللغة (عربي أو إنجليزي) آخر خيار في الصفحة الرئيسية (✕ أو Enter يدخل، ○ أو Esc يرجع). وهو مفتوح، أزراره ما توصل للعبة (ما يطلع الجوال).
 - **التحكم بالجر (TC)** (من المنيو: خفيف، متوسط، قوي): إذا العجلات اللي تدفع زحلقت، يخفف ضغطة RT لين تمسك. لمبة
   TC في العداد تومض وهو يخفف. LT مع RT (برن اوت) يوقفه لين تفك LT. يشتغل بالكنترولر بس.
 - **لانش كنترول** (من المنيو: 40٪ إلى 80٪ من أعلى لفة): وأنت واقف اضغط LT و RT كامل، يفك الكلتش ويثبّت اللفات
@@ -61,6 +62,9 @@
 - **كل خيارات الكراجات**: اللعبة تعرض لسيارتك خيارات نوع الكراج اللي أنت فيه بس (شارع، سباق، عضلات، لورايدر،
   أوف رود وغيرها). مع المود أي كراج، ومعه القائمة اللي تفتحها من المنيو، يعرض لسيارتك خيارات كل الأنواع اللي
   تركب عليها. تشتغل على نسخة اللعبة 1.0.2.1 بس.
+- **كل تعديلات الكراج: مفتوحة أو مقفلة** (من المنيو): خيار واحد يفتح كل خيارات الكراجات ووزنية الدرفت لكل السيارات
+  (اللي تحت) أو يقفلها ويرجّع القوائم مثل اللعبة الأصلية. يمشي من فتحة الكراج الجاية، وخانة ارتفاع السيارة تبقى في
+  الحالتين.
 - **وزنية الدرفت لكل السيارات**: وزنية الدرفت (Drift Setup) في خانة Wheel Kit كانت تطلع لـ13 سيارة بس، وفي كراجات
   الشارع بس. الحين تطلع لكل سيارة عندها وزنية الشارع (Street Racing Setup) في هالخانة، وفي أي كراج. السيارات
   اللي ما فيها خانة Wheel Kit أصلاً، والدراجات، ما تتغير.
@@ -74,8 +78,8 @@
   جاهز تركّبه، وينحفظ لكل موديل سيارة ويرجع لحاله كل ما ركبتها، حتى بعد ما تقفل اللعبة. تشتغل على نسخة اللعبة
   1.0.2.1 بس، وللسيارات اللي فيها خانة Wheel Kits.
 - **الأداء** (من المنيو): لوحة جنب العداد فيها وقت 0-100 كم/س (أو 0-60 ميل/س) من الوقوف مع أفضل وقت، وأعلى
-  سرعة، وقوة G الحين وأعلى قيمة. تشغّلها وتطفيها وتصفّر أرقامها من صفحة الأداء في المنيو.
-- **الحصان والعزم** (من صفحة الأداء في المنيو): خانة جنب العداد فيها حصان المكينة وعزمها (نيوتن متر) الحين وأعلى
+  سرعة، وقوة G الحين وأعلى قيمة. تشغّلها وتطفيها وتصفّر أرقامها من صفحة العداد ولوحة الأداء في المنيو.
+- **الحصان والعزم** (من صفحة العداد ولوحة الأداء في المنيو): خانة جنب العداد فيها حصان المكينة وعزمها (نيوتن متر) الحين وأعلى
   قيمة، محسوبة من عزم مكينة اللعبة ولفاتها. تشتغل لحالها أو مع لوحة الأداء.
 - **تبديل نوع الدفع** (من المنيو): دفع رباعي (AWD) أو خلفي (RWD) أو أمامي (FWD) للسيارة اللي أنت فيها. نوع الدفع
   يطلع في العداد تحت الـ rpm: رمادي إذا هو الأصلي، وأزرق إذا أنت غيّرته. يرجع للأصلي إذا اخترت الأصلي أو ركبت
@@ -83,6 +87,9 @@
 - **بدون فرامل إجبارية**: إذا السيارة تنزلق لورا وأنت دايس بنزين، ما تفرمل لحالها ولا تولّع لمبات الفرامل.
 - **العزم بعد لفة السيارة**: يظل عزم دوران المحرك متاحاً حتى بعد حدوث دوران غير منضبط للعجلات (انزلاق)؛ إذ ينزلق القابض (الكلاتش) بدلاً من أن تقطع اللعبة نقل الحركة، ولا ينخفض ​​دوران المحرك إلى مستوى الخمول (Idle)، بل يبقى عند المستوى الذي يحدده وضع دواسة الوقود إلى حين استعادة العجلات لتماسكها. وهكذا، فإن عزم الدوران الذي كانت اللعبة تهدره في السابق، يصل الآن إلى العجلات..
 - **فك الكلتش والسيارة راجعة لورا**: إذا فكيت الكلتش أو الجلنط والسيارة لسا راجعة لورا وأنت دايس بنزين، الكلتش يعض مثل الحقيقي: المكينة تعطي التواير عزمها ومعه دفعة الكلتش، وبعدها كل سيارة على قوة مكينتها والقير اللي هي فيه، يا تفحط التواير يا يطيح العزم.
+- **مساعد التفحيط للخلف: شغّال أو طافي** (من المنيو): خيار واحد يطفّي كل اللي يخص تراجع السيارة عكس اتجاهها: بدون
+  الفرامل الإجبارية، وبقاء عزم المكينة بعد اللفة، وعضّة الكلتش والسيارة راجعة لورا. وهو طافي ترجع طريقة اللعبة
+  الأصلية: السيارة تفرمل لحالها لين توقف.
 - **التبديل وقت التفحيط**: التبديل ما عاد يعلق وقت ما الكلتش ينزلق (كان ياخذ من ثانية إلى ثلاث ثواني).
 
 ### ملاحظات
@@ -141,8 +148,10 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
 - **Gear gauge**: drawn over the game (full screen too) while you drive: gear, speed (the real one, from the game's physics), rpm, throttle
   and drive layout. Style, colours, size, opacity, place and speed unit are set on the menu's gauge page or the app's. It shows in a car and hides on foot or while the game is paused (it may
   still flicker now and then or hide late; a later update will fix that). `MANUAL6_OVERLAY=0` turns it off.
-- **In-game menu** (R1 + ← or Home): drive layout, manual gearbox on / off, "Gauge Settings", which opens the
-  gauge's page, and "Menu Settings": the menu's language (Arabic or English), place (left, centre, right) and size (A / ✕ or Enter opens, B / ○ or Escape goes back). While it is open its buttons do not reach the game
+- **In-game menu** (R1 + ← or Home): every row has an icon, and a line under the rows says what the selected one
+  does. Drive layout, manual gearbox on / off, "Gauge and performance", which opens the gauge's page with the
+  performance panel's settings, "Menu settings": the menu's place (left, centre, right) and size, and the language
+  (Arabic or English) as the last row of the main page (A / ✕ or Enter opens, B / ○ or Escape goes back). While it is open its buttons do not reach the game
   (no phone).
 - **Traction control** (in the menu: low, medium, high): when the driven wheels spin, RT is eased back until they
   grip. The gauge's TC lamp flashes while it does. LT with RT (a burnout) stands it aside until LT is let go. Pad only.
@@ -161,6 +170,9 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
 - **Every garage's options**: the game lists for your car only the options of the style of the garage you are in
   (street, race, muscle, lowrider, off-road and so on). With the mod any garage, and the menu opened from the
   in-game menu, lists the options of every style that fits your car. Game build 1.0.2.1 only.
+- **All garage options: unlocked or locked** (in the menu): one switch opens every garage's options and the Drift
+  Setup on all cars (below), or locks them, and the lists are as the game has them. From the next time a garage
+  opens; the ride height's row stays either way.
 - **Drift Setup on all cars**: the Drift Setup in the Wheel Kit slot used to be offered on 13 cars only, and only in
   street garages. It is now offered on every car that has the Street Racing Setup in that slot, in any garage.
   Cars with no Wheel Kit slot at all, and motorbikes, are unchanged.
@@ -175,8 +187,8 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
   whenever you drive it, also after the game is closed. Game version 1.0.2.1 only, on cars that have a Wheel Kits
   slot.
 - **Performance** (in the menu): a panel by the gauge with the time from a standstill to 100 km/h (or 60 mph) and
-  the best, the top speed, and the G force now and its peak. Turned on / off and reset on the menu's Performance page.
-- **Power and torque** (on the menu's Performance page): a row by the gauge with the engine's horsepower and torque
+  the best, the top speed, and the G force now and its peak. Turned on / off and reset on the menu's "Gauge and performance" page.
+- **Power and torque** (on the menu's "Gauge and performance" page): a row by the gauge with the engine's horsepower and torque
   (Nm) now and their peaks, worked out from the game engine's torque and revs. On its own or with the panel.
 - **Drive layout** (in the menu): all-wheel, rear-wheel or front-wheel drive for the car you drive, shown under the
   rpm (grey: the car's own, blue: switched). Back to the car's own with stock or when you drive another car.
@@ -197,6 +209,9 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
 - A clutch let out while the car still slides backwards (after a spin, the clutch or the handbrake let go, throttle held)
   bites as a real one does: the wheels get the engine's torque and what the engine gives up coming down, and from
   there each car spins its tyres or bogs by its own engine and gear.
+- "Reverse slide assist" in the menu turns the three above off together (no forced brake, torque kept after a
+  spin, the clutch biting while the car slides backwards): off, the game drives its own way and brakes the car to a
+  stop first.
 - A gear change no longer hangs while the clutch slips (it used to take one to three seconds in a drift).
 
 ## How it works
