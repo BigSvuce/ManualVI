@@ -89,7 +89,7 @@ unsafe extern "C" fn on_list(regs: *mut Regs) {
     }
     let stub = STUB.load(Relaxed) as u64;
     let asked = r.rdx as u32;
-    if (asked == WHEEL_KIT || asked == super::susp::CATEGORY) && stub != 0 {
+    if (asked == WHEEL_KIT || asked == super::susp::CATEGORY || asked == super::susp::AXLE_CATEGORY) && stub != 0 {
         CALL.with(|c| c.set((r.ret, r.r8, asked, asked != WHEEL_KIT || super::susp::first_look())));
         r.ret = stub;
     }
@@ -107,7 +107,8 @@ unsafe extern "C" fn listed(_rax: u64, slot: *mut u64) {
     // among the wheel kits when the garage first looks through the car's kit.
     if heights && super::susp::ready() && (asked == WHEEL_KIT || peek::<u32>(out + 4) == Some(0)) {
         let had = listed_keys(out).unwrap_or_default();
-        for key in super::susp::CARRIERS {
+        // The heights' three, the wheel position's two (those of the rows on); both among the wheel kits.
+        for key in super::susp::entries_for(asked) {
             if !had.contains(&key) {
                 append(out, key);
             }

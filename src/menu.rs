@@ -48,6 +48,10 @@ enum Row {
     SlideAid,
     /// Every style's options and the drift setup in any garage (menu.ini `kits=0`: the game's own lists).
     Kits,
+    /// The garage's ride height row and the heights set (menu.ini `height=0`: off, the cars' own heights).
+    Height,
+    /// The garage's wheel position row and the positions set (menu.ini `wheelpos=0`: off, the cars' own).
+    WheelPos,
     /// The performance panel on / off, its power and torque on / off, and a reset of the figures: on the gauge's page.
     PerfShow,
     /// The engine's power and torque in the panel (gauge.ini `power=0`: hidden).
@@ -76,7 +80,7 @@ enum Row {
     MenuY,
 }
 
-const MAIN: [Row; 11] = [
+const MAIN: [Row; 13] = [
     Row::Drive,
     Row::Manual,
     Row::QuickShift,
@@ -85,6 +89,8 @@ const MAIN: [Row; 11] = [
     Row::SlideAid,
     Row::Garage,
     Row::Kits,
+    Row::Height,
+    Row::WheelPos,
     Row::Gauge,
     Row::Menu,
     Row::MenuLang,
@@ -247,7 +253,18 @@ impl Menu {
         manual_gearbox::set_quick_shift(m.quick_shift());
         manual_gearbox::set_slide_aid(m.slide_aid());
         manual_gearbox::kits::set_on(m.kits());
+        manual_gearbox::susp::set_on(m.height(), m.wheel_pos());
         m
+    }
+
+    /// The garage's ride height (on unless menu.ini says `height=0`).
+    fn height(&self) -> bool {
+        self.look.get("height") != Some("0")
+    }
+
+    /// The garage's wheel position (on unless menu.ini says `wheelpos=0`).
+    fn wheel_pos(&self) -> bool {
+        self.look.get("wheelpos") != Some("0")
     }
 
     /// The backward slide's helpers on (on unless menu.ini says `slide=0`).
@@ -375,6 +392,15 @@ impl Menu {
                 tracing::info!(on, "manual6: every garage option open (menu)");
                 return;
             }
+            Row::Height | Row::WheelPos => {
+                let key = if row == Row::Height { "height" } else { "wheelpos" };
+                let on = self.look.get(key) == Some("0");
+                self.look.set(key, if on { "1" } else { "0" });
+                self.look_dirty = true;
+                manual_gearbox::susp::set_on(self.height(), self.wheel_pos());
+                tracing::info!(on, key, "manual6: a garage row of ours (menu)");
+                return;
+            }
             Row::Gauge | Row::Menu => return,
             Row::Launch => {
                 let steps = &manual_gearbox::launch::STEPS;
@@ -495,7 +521,7 @@ impl Menu {
     fn write_state(&self) {
         let (wanted, own) = (drive::WANTED.load(Relaxed), drive::OWN.load(Relaxed));
         let text = format!(
-            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nslide={}\r\nkits={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
+            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nslide={}\r\nkits={}\r\nheight={}\r\nwheelpos={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
             u8::from(self.open),
             format!("{:?}", self.page).to_lowercase(),
             self.sel,
@@ -509,6 +535,8 @@ impl Menu {
             self.launch(),
             u8::from(self.slide_aid()),
             u8::from(self.kits()),
+            u8::from(self.height()),
+            u8::from(self.wheel_pos()),
             self.gauge.place().map_or("custom", |i| PLACES[i]),
             self.lang(),
             MENU_PLACES[self.look.pick("place", &MENU_PLACES, 0)],

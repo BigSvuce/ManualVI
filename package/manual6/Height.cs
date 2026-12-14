@@ -3,7 +3,10 @@
 // the entry shown has the white frame. Up and down are a preview: a height not set yet (buy button or
 // Enter) is written in amber, with the keys that set it beside the squares. manual6.dll keeps
 // Larp\logs\manual6-height.txt:
-// `shown=<0/1> front=<cm> rear=<cm> end=<0 front, 1 rear, 2 both> car=<0/1> set_front=<cm> set_rear=<cm>`.
+// `shown=<0/1> front=<cm> rear=<cm> end=<0 front, 1 rear, 2 both; 3 front, 4 rear wheel position> car=<0/1>
+// set_front=<cm> set_rear=<cm> axle_front=<cm> axle_rear=<cm> set_axle_front=<cm> set_axle_rear=<cm>`.
+// The "Wheel Position" row's two entries (end 3 and 4) get two squares: how far each axle is moved
+// forward (more) or back.
 // Copyright (c) 2026 Lqpv, see LICENSE.
 
 using System;
@@ -20,7 +23,7 @@ namespace Manual6
     public class HeightState
     {
         public bool Shown, Car;
-        public int Front, Rear, End, SetFront, SetRear;
+        public int Front, Rear, End, SetFront, SetRear, AxleFront, AxleRear, SetAxleFront, SetAxleRear;
 
         // The file's line: `key=value` words; what is missing or unreadable stays 0.
         public static HeightState Parse(string line)
@@ -40,6 +43,10 @@ namespace Manual6
                     case "car": s.Car = v == 1; break;
                     case "set_front": s.SetFront = v; break;
                     case "set_rear": s.SetRear = v; break;
+                    case "axle_front": s.AxleFront = v; break;
+                    case "axle_rear": s.AxleRear = v; break;
+                    case "set_axle_front": s.SetAxleFront = v; break;
+                    case "set_axle_rear": s.SetAxleRear = v; break;
                 }
             }
             return s;
@@ -68,7 +75,7 @@ namespace Manual6
         // and the name under it.
         const float Side = 110, Gap = 10, StripLeft = 33, StripTop = 708, Pad = 6, Bar = 16, Hint = 190;
         // The lowest and the highest a car is set, centimetres (as manual6.dll keeps them).
-        const int Lowest = -25, Highest = 25;
+        const int Lowest = -25, Highest = 25, AxleMost = 50;
 
         readonly string file;
         readonly Rectangle screen;
@@ -174,11 +181,16 @@ namespace Manual6
                 g.ScaleTransform(k, k);
                 g.TranslateTransform(Pad, Pad);
                 var white = Color.FromArgb(255, 255, 255, 255);
-                // A height shown but not set yet.
-                bool frontNew = state.Car && state.Front != state.SetFront, rearNew = state.Car && state.Rear != state.SetRear;
-                for (int i = 0; i < 3; i++)
+                // The wheel position's two entries, or the heights' three.
+                bool axle = state.End >= 3;
+                int count = axle ? 2 : 3, shown = axle ? state.End - 3 : state.End;
+                int front = axle ? state.AxleFront : state.Front, rear = axle ? state.AxleRear : state.Rear;
+                int low = axle ? -AxleMost : Lowest, high = axle ? AxleMost : Highest;
+                // A figure shown but not set yet.
+                bool frontNew = state.Car && front != (axle ? state.SetAxleFront : state.SetFront), rearNew = state.Car && rear != (axle ? state.SetAxleRear : state.SetRear);
+                for (int i = 0; i < count; i++)
                 {
-                    bool chosen = state.End == i;
+                    bool chosen = shown == i;
                     var r = new RectangleF(i * (Side + Gap), 0, Side, Side);
                     // A dark sample; the one shown is lighter, and framed in white as the garage frames its own.
                     using (var b = new LinearGradientBrush(r, Color.FromArgb(chosen ? 235 : 205, 58, 60, 70), Color.FromArgb(chosen ? 235 : 205, 24, 25, 31), 90f)) g.FillRectangle(b, r);
@@ -199,18 +211,18 @@ namespace Manual6
                     {
                         using (var f = Fnt(44, true)) Say(g, "--", f, ink, new RectangleF(r.X, r.Y + 28, Side, 52), StringAlignment.Center, StringAlignment.Center);
                     }
-                    else if (i == 2 && state.Front != state.Rear)
+                    else if (i == 2 && front != rear)
                     {
                         // Both, when they differ: the front's over the rear's.
                         using (var f = Fnt(27, true))
                         {
-                            Say(g, "F " + HeightState.Cm(state.Front), f, inkFront, new RectangleF(r.X, r.Y + 30, Side, 30), StringAlignment.Center, StringAlignment.Center);
-                            Say(g, "R " + HeightState.Cm(state.Rear), f, inkRear, new RectangleF(r.X, r.Y + 58, Side, 30), StringAlignment.Center, StringAlignment.Center);
+                            Say(g, "F " + HeightState.Cm(front), f, inkFront, new RectangleF(r.X, r.Y + 30, Side, 30), StringAlignment.Center, StringAlignment.Center);
+                            Say(g, "R " + HeightState.Cm(rear), f, inkRear, new RectangleF(r.X, r.Y + 58, Side, 30), StringAlignment.Center, StringAlignment.Center);
                         }
                     }
                     else
                     {
-                        using (var f = Fnt(46, true)) Say(g, HeightState.Cm(i == 1 ? state.Rear : state.Front), f, i == 1 ? inkRear : i == 0 ? inkFront : (frontNew || rearNew ? amber : ink), new RectangleF(r.X, r.Y + 28, Side, 52), StringAlignment.Center, StringAlignment.Center);
+                        using (var f = Fnt(46, true)) Say(g, HeightState.Cm(i == 1 ? rear : front), f, i == 1 ? inkRear : i == 0 ? inkFront : (frontNew || rearNew ? amber : ink), new RectangleF(r.X, r.Y + 28, Side, 52), StringAlignment.Center, StringAlignment.Center);
                     }
                     using (var f = Fnt(15, true)) Say(g, "CM", f, soft, new RectangleF(r.X, r.Y + Side - 26, Side - 10, 18), StringAlignment.Far, StringAlignment.Near);
                     if (chosen)
@@ -226,12 +238,12 @@ namespace Manual6
                 }
                 // Under the strip, the garage's thin line: here the height of the entry shown between the
                 // lowest and the highest, with a notch where the car's own height is.
-                float w = 3 * Side + 2 * Gap, by = Side + 9;
+                float w = count * Side + (count - 1) * Gap, by = Side + 9;
                 using (var b = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) g.FillRectangle(b, 0, by, w, 3);
                 if (state.Car)
                 {
-                    Func<int, float> at = cm => w * (Math.Max(Lowest, Math.Min(Highest, cm)) - Lowest) / (float)(Highest - Lowest);
-                    int cmNow = state.End == 1 ? state.Rear : state.Front;
+                    Func<int, float> at = cm => w * (Math.Max(low, Math.Min(high, cm)) - low) / (float)(high - low);
+                    int cmNow = shown == 1 ? rear : front;
                     float zero = at(0), now = at(cmNow);
                     using (var b = new SolidBrush(white)) g.FillRectangle(b, Math.Min(zero, now), by, Math.Max(3, Math.Abs(now - zero)), 3);
                     using (var b = new SolidBrush(white)) g.FillRectangle(b, zero - 1, by - 3, 2, 9);

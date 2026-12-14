@@ -77,6 +77,14 @@
   Applied. التثبيت مجاني وما يخصم فلوس، وما يغيّر كفرات السيارة ولا شكلها، والارتفاع ينزاد فوق أي ترتيب كفرات
   جاهز تركّبه، وينحفظ لكل موديل سيارة ويرجع لحاله كل ما ركبتها، حتى بعد ما تقفل اللعبة. تشتغل على نسخة اللعبة
   1.0.2.1 بس، وللسيارات اللي فيها خانة Wheel Kits.
+- **مكان الكفرات من قائمة الكراج**: تحت Suspensions خانة ثانية اسمها Wheel Position، فيها اختيارين: الأمامي (Front)
+  والخلفي (Rear). فوق تقدّم الكفرات (المحور كله) لقدام سنتيمتر كل ضغطة، وتحت ترجعها لورا، لين 50 سم لكل جهة. مفيدة
+  لو بدّلت شكل السيارة بموديل ثاني وطلعت الكفرات مو في مكانها تحت الرفارف. مثل الارتفاع: معاينة لين تضغط X (أو
+  Enter)، وتنحفظ لكل موديل سيارة وترجع لحالها كل ما ركبتها. الكفرات تنتقل في الشكل وفي الفيزياء مع بعض (المسافة بين
+  المحورين تتغير فعلاً)، وكل سيارات نفس الموديل في الشارع تاخذ نفس المكان.
+- **تشغيل وإطفاء الارتفاع ومكان الكفرات** (من المنيو، قسم الكراج): خيار "ارتفاع السيارة" وخيار "مكان الكفرات". لو
+  طفيت واحد تختفي خانته من الكراج والسيارات ترجع لارتفاعها أو مكان كفراتها الأصلي، واللي ثبّته ما ينمسح: يرجع لما
+  تشغّله. الاثنين شغّالين من البداية.
 - **الأداء** (من المنيو): لوحة جنب العداد فيها وقت 0-100 كم/س (أو 0-60 ميل/س) من الوقوف مع أفضل وقت، وأعلى
   سرعة، وقوة G الحين وأعلى قيمة. تشغّلها وتطفيها وتصفّر أرقامها من صفحة العداد ولوحة الأداء في المنيو.
 - **الحصان والعزم** (من صفحة العداد ولوحة الأداء في المنيو): خانة جنب العداد فيها حصان المكينة وعزمها (نيوتن متر) الحين وأعلى
@@ -186,6 +194,15 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
   look of the car; the height adds to whatever wheel kit is fitted, is kept per car model and is set again
   whenever you drive it, also after the game is closed. Game version 1.0.2.1 only, on cars that have a Wheel Kits
   slot.
+- **Wheel position from the garage's own list**: under Suspensions there is a second row, Wheel Position, with two
+  choices: Front and Rear. Up moves that axle (both its wheels) forward a centimetre a press, down moves it back, up
+  to 50 cm either way. Made for a car whose body was swapped for another model and whose wheels no longer sit
+  under the arches. As with the height: a preview until you press X (or Enter), kept per car model and set again
+  whenever you drive it. The wheels move in the look and in the physics alike (the distance between the axles
+  really changes), and every car of the same model on the road gets the same position.
+- **Ride height and wheel position on / off** (in the menu, Garage section): the "Ride height" and "Wheel position"
+  switches. Turn one off and its row is gone from the garage and cars are back at their own height or wheel
+  position; what you set is not lost and comes back when you turn it on. Both are on to begin with.
 - **Performance** (in the menu): a panel by the gauge with the time from a standstill to 100 km/h (or 60 mph) and
   the best, the top speed, and the G force now and its peak. Turned on / off and reset on the menu's "Gauge and performance" page.
 - **Power and torque** (on the menu's "Gauge and performance" page): a row by the gauge with the engine's horsepower and torque

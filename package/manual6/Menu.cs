@@ -152,6 +152,8 @@ namespace Manual6
                 case "slideaid": return L("مساعد التفحيط للخلف", "Reverse slide assist");
                 case "garage": return L("قائمة تعديل الكراج", "Garage tuning menu");
                 case "kits": return L("كل تعديلات الكراج", "All garage options");
+                case "height": return L("ارتفاع السيارة", "Ride height");
+                case "wheelpos": return L("مكان الكفرات", "Wheel position");
                 case "gauge": return L("العداد ولوحة الأداء", "Gauge and performance");
                 case "menu": return L("إعدادات المنيو", "Menu settings");
                 case "menulang": return L("اللغة", "Language");
@@ -180,7 +182,7 @@ namespace Manual6
             switch (row)
             {
                 case "drive": case "manual": case "quickshift": case "tc": case "launch": case "slideaid": return L("القيادة", "DRIVING");
-                case "garage": case "kits": return L("الكراج", "GARAGE");
+                case "garage": case "kits": case "height": case "wheelpos": return L("الكراج", "GARAGE");
                 case "gauge": case "menu": case "menulang": return L("الإعدادات", "SETTINGS");
                 case "show": case "style": case "theme": case "size": case "opacity": case "units": return L("العداد", "GAUGE");
                 case "perfshow": case "perfpower": case "perfreset": return L("لوحة الأداء", "PERFORMANCE PANEL");
@@ -214,6 +216,8 @@ namespace Manual6
                     }
                     return L("اللعبة ما جهزت للحين. اركب سيارة وجرّب.", "The game is not ready yet. Get in a car and try.");
                 case "kits": return L("مفتوحة: كل ستايلات التعديل والدرفت في أي كراج. مقفلة: مثل اللعبة الأصلية. يمشي من فتحة الكراج الجاية.", "Unlocked: every tuning style and the drift setup in any garage. Locked: as the game has it. From the next time a garage opens.");
+                case "height": return L("شغّال: خانة Suspensions في الكراج والارتفاع اللي ثبّته. طافي: تختفي الخانة والسيارة ترجع لارتفاعها الأصلي.", "On: the garage's Suspensions row and the heights you set. Off: the row is gone and cars are back at their own height.");
+                case "wheelpos": return L("شغّال: خانة Wheel Position في الكراج ومكان الكفرات اللي ثبّته. طافي: تختفي الخانة والكفرات ترجع لمكانها الأصلي.", "On: the garage's Wheel Position row and the wheel positions you set. Off: the row is gone and wheels are back in their own place.");
                 case "gauge": return L("شكل العداد ولونه ومكانه، ولوحة الأداء.", "The gauge's style, colour and place, and the performance panel.");
                 case "menu": return L("حجم هالمنيو ومكانه على الشاشة.", "This menu's size and place on the screen.");
                 case "menulang": return L("لغة المنيو ولوحة الأداء.", "The language of the menu and the performance panel.");
@@ -236,7 +240,7 @@ namespace Manual6
 
         static bool IsToggle(string row)
         {
-            return row == "manual" || row == "quickshift" || row == "slideaid" || row == "kits" || row == "show" || row == "perfshow" || row == "perfpower";
+            return row == "manual" || row == "quickshift" || row == "slideaid" || row == "kits" || row == "height" || row == "wheelpos" || row == "show" || row == "perfshow" || row == "perfpower";
         }
 
         static bool IsPage(string row) { return row == "gauge" || row == "menu"; }
@@ -487,6 +491,24 @@ namespace Manual6
                             g.DrawLine(pen, 6.4f, 6.6f, 6.4f, 9);
                             g.DrawLine(pen, 13.6f, 6.6f, 13.6f, 9);
                         }
+                        break;
+                    case "height":
+                        // A car's side over the road, an arrow up and down beside it.
+                        g.DrawLine(pen, 2, 17.5f, 18, 17.5f);
+                        using (var p = Round(new RectangleF(2.6f, 8.6f, 9.4f, 4.6f), 1.6f)) g.DrawPath(pen, p);
+                        g.FillEllipse(b, 3.6f, 12.4f, 3.2f, 3.2f);
+                        g.FillEllipse(b, 7.8f, 12.4f, 3.2f, 3.2f);
+                        g.DrawLine(pen, 15.4f, 3, 15.4f, 14);
+                        g.DrawLines(pen, new[] { new PointF(13.2f, 5.4f), new PointF(15.4f, 3), new PointF(17.6f, 5.4f) });
+                        g.DrawLines(pen, new[] { new PointF(13.2f, 11.6f), new PointF(15.4f, 14), new PointF(17.6f, 11.6f) });
+                        break;
+                    case "wheelpos":
+                        // A wheel, an arrow forward and back over it.
+                        g.DrawEllipse(pen, 5.2f, 9.2f, 9.6f, 9.6f);
+                        g.FillEllipse(b, 8.6f, 12.6f, 2.8f, 2.8f);
+                        g.DrawLine(pen, 3, 4.6f, 17, 4.6f);
+                        g.DrawLines(pen, new[] { new PointF(5.4f, 2.4f), new PointF(3, 4.6f), new PointF(5.4f, 6.8f) });
+                        g.DrawLines(pen, new[] { new PointF(14.6f, 2.4f), new PointF(17, 4.6f), new PointF(14.6f, 6.8f) });
                         break;
                     case "gauge":
                         g.DrawArc(pen, 2.6f, 4.2f, 14.8f, 14.8f, 160, 220);

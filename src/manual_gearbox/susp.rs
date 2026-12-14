@@ -1,4 +1,8 @@
-//! Ride height, set from a row of its own in the garage: "Suspensions", under "Wheel Kits".
+//! Ride height, set from a row of its own in the garage: "Suspensions", under "Wheel Kits"; and the wheel
+//! position (each axle moved forward or back, for a car whose body was swapped), from the row under it,
+//! "Wheel Position", made the same way: its own category ([`AXLE_CATEGORY`]) and two more carriers
+//! ([`AXLE_CARRIERS`]: front, rear). The tab is given both rows by a node of four ([`FOUR_ROWS`]). How an
+//! axle is moved: see [`axles`].
 //!
 //! The garage's rows are a tree of the game's data, read by its script through one native ([`TREE`]: menu,
 //! path of keys, 0 -> the node's children, each a key, a kind and flags). The script is given one more
@@ -69,13 +73,53 @@ const CARRIER_ITEMS: [u32; 3] = [0xbea6_db6e, 0x996d_60e5, 0xcee1_55e8];
 /// list is asked by, which no car has.
 const ROW: u32 = 0x011d_e57e;
 pub(crate) const CATEGORY: u32 = 0x4d36_5355;
+/// The "Wheel Position" row under it (`MENU_WHEEL_POSITION`), its category, and the two wheel kits of the
+/// game's that no car is given that carry its entries (front, rear), and their shop items.
+const AXLE_ROW: u32 = 0x2c5d_7b43;
+pub(crate) const AXLE_CATEGORY: u32 = 0x5f26_c77e;
+pub(crate) const AXLE_CARRIERS: [u32; 2] = [0x095e_8d18, 0xbf72_df59];
+const AXLE_ITEMS: [u32; 2] = [0x5c45_abcd, 0xb5d0_d556];
+/// Every entry of both rows (0..3 the heights', 3..5 the wheel position's), and their shop items.
+const ENTRIES: [u32; 5] = [CARRIERS[0], CARRIERS[1], CARRIERS[2], AXLE_CARRIERS[0], AXLE_CARRIERS[1]];
+const ENTRY_ITEMS: [u32; 5] = [CARRIER_ITEMS[0], CARRIER_ITEMS[1], CARRIER_ITEMS[2], AXLE_ITEMS[0], AXLE_ITEMS[1]];
+/// The category of a row of ours.
+fn category_of(row: u32) -> u32 {
+    if row == AXLE_ROW { AXLE_CATEGORY } else { CATEGORY }
+}
 /// The garage's menu for cars, its lobby, the "Pro Builds" tab and the "Wheel Kits" row; a node with three
 /// rows (the lobby, "Cosmetics", "Underglow"), whose answer is made the tab's.
 const MENU: u32 = 0x497f_3bbe;
 const LOBBY: u32 = 0x3cce_b8f5;
 const PRO_BUILDS: u32 = 0x0169_856b;
 const WHEEL_KITS: u32 = 0xe135_1513;
+/// Nodes with three rows (the lobby, "Cosmetics", "Underglow") and four (in "Bodywork"), whose answer is
+/// made the tab's: its two rows and ours (one or both, as the menu has them on).
 const THREE_ROWS: [u32; 3] = [LOBBY, 0xe7ff_feee, 0xd37a_1f45];
+const FOUR_ROWS: [u32; 3] = [LOBBY, 0xbb56_efe1, 0x8f1b_641f];
+/// The two rows on (the mod's menu: `height=0` / `wheelpos=0` in menu.ini turn them off). Off, the row is
+/// not offered and the car is brought back to its own figures.
+static HEIGHT_ON: AtomicBool = AtomicBool::new(true);
+static AXLES_ON: AtomicBool = AtomicBool::new(true);
+
+/// From the menu.
+pub(crate) fn set_on(height: bool, axles: bool) {
+    HEIGHT_ON.store(height, Relaxed);
+    AXLES_ON.store(axles, Relaxed);
+}
+
+/// The entries the garage is given among the wheel kits (those of the rows on), or those of one of our
+/// categories.
+pub(crate) fn entries_for(asked: u32) -> Vec<u32> {
+    let (height, axles) = (HEIGHT_ON.load(Relaxed), AXLES_ON.load(Relaxed));
+    let mut out = Vec::new();
+    if height && asked != AXLE_CATEGORY {
+        out.extend(CARRIERS);
+    }
+    if axles && asked != CATEGORY {
+        out.extend(AXLE_CARRIERS);
+    }
+    out
+}
 /// A script array: its length at `+8` (its room after it), its elements from `+0x28`.
 const ARRAY_DATA: u64 = 0x28;
 /// Natives (handlers' addresses in the image): a node's children; a mod's parts (key, out list); the item a
@@ -119,6 +163,8 @@ fn native_ok(at: u64) -> bool {
 /// The most a car is lowered and raised, centimetres.
 const LOWEST: i32 = -25;
 const HIGHEST: i32 = 25;
+/// The most an axle is moved forward or back, centimetres.
+const AXLE_MOST: i32 = 50;
 /// How fast a wheel's offset is brought to its figure, metres a second.
 const RATE: f32 = 0.25;
 /// The time of the last step, milliseconds.
@@ -149,16 +195,22 @@ static REAR: AtomicI32 = AtomicI32::new(0);
 /// The heights set for the model (those kept); the ones above differ while a preview is shown.
 static SET_FRONT: AtomicI32 = AtomicI32::new(0);
 static SET_REAR: AtomicI32 = AtomicI32::new(0);
-/// Every model's heights.
+/// The model's wheel positions, centimetres (more is further forward), and those set.
+static AXLE_FRONT: AtomicI32 = AtomicI32::new(0);
+static AXLE_REAR: AtomicI32 = AtomicI32::new(0);
+static SET_AXLE_FRONT: AtomicI32 = AtomicI32::new(0);
+static SET_AXLE_REAR: AtomicI32 = AtomicI32::new(0);
+/// Every model's heights, and wheel positions.
 static SAVED: Mutex<Option<HashMap<u32, (i32, i32)>>> = Mutex::new(None);
-/// The texts given: the row's, then the three entries'. Each object is the game's table of functions, then
-/// the characters.
-static OBJECTS: [[AtomicU64; 2]; 4] =
-    [const { [const { AtomicU64::new(0) }; 2] }; 4];
-static LABELS: [&[u8]; 4] = [b"Suspensions\0", b"Front\0", b"Rear\0", b"Front & Rear\0"];
+static SAVED_AXLES: Mutex<Option<HashMap<u32, (i32, i32)>>> = Mutex::new(None);
+/// The texts given: the rows' and the entries'. Each object is the game's table of functions, then the
+/// characters.
+static OBJECTS: [[AtomicU64; 2]; 7] =
+    [const { [const { AtomicU64::new(0) }; 2] }; 7];
+static LABELS: [&[u8]; 7] = [b"Suspensions\0", b"Front\0", b"Rear\0", b"Front & Rear\0", b"Wheel Position\0", b"Front\0", b"Rear\0"];
 /// The dictionary the "Pro Builds" tab's name was last found in (the garage's own texts).
 static DICTIONARY: AtomicU64 = AtomicU64::new(0);
-const KEYS: [u32; 4] = [ROW, CARRIER_ITEMS[0], CARRIER_ITEMS[1], CARRIER_ITEMS[2]];
+const KEYS: [u32; 7] = [ROW, CARRIER_ITEMS[0], CARRIER_ITEMS[1], CARRIER_ITEMS[2], AXLE_ROW, AXLE_ITEMS[0], AXLE_ITEMS[1]];
 /// A path of ours, laid out as the script's arrays of numbers (its first words copied from one of theirs).
 static OUR_PATH: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
@@ -167,8 +219,8 @@ thread_local! {
     /// and the label's place for its dictionary (0 none).
     static ASKED: Cell<(u64, u32, u8, u64)> = const { Cell::new((0, 0, 0, 0)) };
     /// The tree's call in flight on this thread: what is asked (1 the tab's rows, 2 our row's children,
-    /// 3 our list's), and its path.
-    static NODE: Cell<(u8, u64)> = const { Cell::new((0, 0)) };
+    /// 3 our list's), its path, and which of our rows.
+    static NODE: Cell<(u8, u64, u32)> = const { Cell::new((0, 0, 0)) };
     /// The native called just before this one asked what the car has as its wheel kit; and the list
     /// being made now is the one asked right after that.
     static ASKED_KIT: Cell<bool> = const { Cell::new(false) };
@@ -223,24 +275,30 @@ pub(crate) fn install() {
 /// shown, the heights in centimetres, the entry shown (0 front, 1 rear, 2 both), whether the car is known.
 pub(crate) fn state_line() -> String {
     format!(
-        "shown={} front={} rear={} end={} car={} set_front={} set_rear={}",
+        "shown={} front={} rear={} end={} car={} set_front={} set_rear={} axle_front={} axle_rear={} set_axle_front={} set_axle_rear={}",
         u8::from(shown()),
         FRONT.load(Relaxed),
         REAR.load(Relaxed),
         if ms() < AGAIN_UNTIL.load(Relaxed) { AGAIN_END.load(Relaxed) } else { END.load(Relaxed) },
         u8::from(MODEL.load(Relaxed) != 0),
         SET_FRONT.load(Relaxed),
-        SET_REAR.load(Relaxed)
+        SET_REAR.load(Relaxed),
+        AXLE_FRONT.load(Relaxed),
+        AXLE_REAR.load(Relaxed),
+        SET_AXLE_FRONT.load(Relaxed),
+        SET_AXLE_REAR.load(Relaxed)
     )
 }
 
-/// Whether an entry's end (0 front, 1 rear, 2 both) has a height set.
+/// Whether an entry (0 front, 1 rear, 2 both heights; 3 front, 4 rear wheel position) has a figure set.
 fn active(end: usize) -> bool {
     let (front, rear) = (SET_FRONT.load(Relaxed) != 0, SET_REAR.load(Relaxed) != 0);
     match end {
         0 => front,
         1 => rear,
-        _ => front || rear,
+        2 => front || rear,
+        3 => SET_AXLE_FRONT.load(Relaxed) != 0,
+        _ => SET_AXLE_REAR.load(Relaxed) != 0,
     }
 }
 
@@ -323,10 +381,12 @@ fn node_pre(args: u64, argc: u32) {
     if !(2..=4).contains(&len) || key(0) != LOBBY || key(1) != PRO_BUILDS {
         return;
     }
+    let row = key(2);
+    let ours = row == ROW && HEIGHT_ON.load(Relaxed) || row == AXLE_ROW && AXLES_ON.load(Relaxed);
     let asked = match len {
         2 => 1,
-        3 if key(2) == ROW => 2,
-        4 if key(2) == ROW && key(3) == CATEGORY => 3,
+        3 if ours => 2,
+        4 if ours && key(3) == category_of(row) => 3,
         _ => return,
     };
     // SAFETY: the script's own path, read just above; set back after the call.
@@ -338,13 +398,13 @@ fn node_pre(args: u64, argc: u32) {
             ((at + 12) as *mut u32).write_unaligned(WHEEL_KIT);
         }
     }
-    NODE.with(|n| n.set((asked, path)));
+    NODE.with(|n| n.set((asked, path, row)));
 }
 
 /// After the tree is asked: the path as it was; the tab is given our row after its own; our row's list is
 /// our category's.
 fn node_post(args: u64, ret: u64, retc: u32) {
-    let (asked, path) = NODE.with(|n| n.replace((0, 0)));
+    let (asked, path, row) = NODE.with(|n| n.replace((0, 0, 0)));
     if asked == 0 {
         return;
     }
@@ -352,10 +412,10 @@ fn node_post(args: u64, ret: u64, retc: u32) {
     // SAFETY: the script's path, changed before this call.
     unsafe {
         if asked >= 2 {
-            ((at + 8) as *mut u32).write_unaligned(ROW);
+            ((at + 8) as *mut u32).write_unaligned(row);
         }
         if asked == 3 {
-            ((at + 12) as *mut u32).write_unaligned(CATEGORY);
+            ((at + 12) as *mut u32).write_unaligned(category_of(row));
         }
     }
     if ret == 0 || retc == 0 {
@@ -372,36 +432,38 @@ fn node_post(args: u64, ret: u64, retc: u32) {
         2 => {
             if let Some([(at, [WHEEL_KIT, ..])]) = children(answer).as_deref() {
                 // SAFETY: the child just made for this answer, read just above.
-                unsafe { (*at as *mut u32).write_unaligned(CATEGORY) };
+                unsafe { (*at as *mut u32).write_unaligned(category_of(row)) };
             }
         }
         _ => {}
     }
 }
 
-/// The tab's rows and ours after them: the game's answer for a node with as many rows, each made one of
-/// these. Nothing when the game has no such answer.
+/// The tab's rows (two) and ours after them: the game's answer for a node with as many rows, each made one
+/// of these. Nothing when the game has no such answer, or with both rows off.
 fn with_row(args: u64, path: u64, answer: u64) -> Option<u64> {
     let rows = children(answer)?;
     let (_, last) = *rows.last()?;
-    if rows.len() + 1 != THREE_ROWS.len() || rows.iter().any(|(_, r)| r[0] == ROW) {
+    let our_rows: Vec<u32> = [(ROW, HEIGHT_ON.load(Relaxed)), (AXLE_ROW, AXLES_ON.load(Relaxed))].iter().filter(|r| r.1).map(|r| r.0).collect();
+    if our_rows.is_empty() || rows.len() != 2 || rows.iter().any(|(_, r)| r[0] == ROW || r[0] == AXLE_ROW) {
         return None;
     }
+    let node = if our_rows.len() == 1 { THREE_ROWS } else { FOUR_ROWS };
     // Our path: the first words of the script's (what an array of numbers is), then the node's keys.
     for i in 0..5 {
         OUR_PATH[i].store(peek::<u64>(path + 8 * i as u64)?, Relaxed);
     }
-    let n = THREE_ROWS.len() as u64;
+    let n = node.len() as u64;
     OUR_PATH[1].store(n | n << 32, Relaxed);
-    OUR_PATH[5].store(u64::from(THREE_ROWS[0]) | u64::from(THREE_ROWS[1]) << 32, Relaxed);
-    OUR_PATH[6].store(u64::from(THREE_ROWS[2]), Relaxed);
+    OUR_PATH[5].store(u64::from(node[0]) | u64::from(node[1]) << 32, Relaxed);
+    OUR_PATH[6].store(u64::from(node[2]), Relaxed);
     let mut call = [peek::<u64>(args)?, OUR_PATH.as_ptr() as u64, peek::<u64>(args + 16).unwrap_or(0)];
     let ours = super::shop::call_with(base() + u64::from(TREE), &mut call)[0];
     let made = children(ours)?;
-    if made.len() != rows.len() + 1 {
+    if made.len() != rows.len() + our_rows.len() {
         return None;
     }
-    let wanted = rows.iter().map(|(_, r)| *r).chain([[ROW, last[1], last[2]]]);
+    let wanted = rows.iter().map(|(_, r)| *r).chain(our_rows.iter().map(|&k| [k, last[1], last[2]]));
     for ((at, _), row) in made.iter().zip(wanted) {
         // SAFETY: the children just made for our call, read just above.
         unsafe { (*at as *mut [u32; 3]).write_unaligned(row) };
@@ -491,7 +553,7 @@ pub(crate) fn native_post(handler: u32, args: u64, ret: u64, argc: u32, retc: u3
     match handler {
         TREE => node_post(args, ret, retc),
         PARTS => {
-            if CARRIERS.iter().position(|k| *k == arg(0) as u32).is_some_and(active) {
+            if ENTRIES.iter().position(|k| *k == arg(0) as u32).is_some_and(active) {
                 own_parts(arg(1));
             }
         }
@@ -499,7 +561,7 @@ pub(crate) fn native_post(handler: u32, args: u64, ret: u64, argc: u32, retc: u3
             SHOWN.store(false, Relaxed);
             OURS.store(false, Relaxed);
         }
-        SHOWS => match CARRIERS.iter().position(|k| *k == arg(0) as u32) {
+        SHOWS => match ENTRIES.iter().position(|k| *k == arg(0) as u32) {
             Some(end) => {
                 END.store(end as u8, Relaxed);
                 SHOWN.store(true, Relaxed);
@@ -512,7 +574,7 @@ pub(crate) fn native_post(handler: u32, args: u64, ret: u64, argc: u32, retc: u3
         },
         #[cfg(feature = "shop-diag")]
         COST if test::FREE.load(Relaxed) != 1 => {}
-        COST if CARRIER_ITEMS.contains(&(arg(0) as u32)) => free(arg(2)),
+        COST if ENTRY_ITEMS.contains(&(arg(0) as u32)) => free(arg(2)),
         _ => {}
     }
 }
@@ -548,12 +610,17 @@ fn model_now() {
     let vehicle = super::shop::call_with(b + LAST_VEHICLE, &mut [0; 2]);
     let kit = if vehicle[0] != 0 { super::shop::call_with(b + VEHICLE_KIT, &mut [vehicle[0], vehicle[1], 0, 0])[0] as u32 } else { 0 };
     if kit != MODEL.load(Relaxed) || !known {
-        let (front, rear) = SAVED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.get(&kit).copied())).unwrap_or((0, 0));
+        let kept = |m: &Mutex<Option<HashMap<u32, (i32, i32)>>>| m.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.get(&kit).copied())).unwrap_or((0, 0));
+        let ((front, rear), (axle_front, axle_rear)) = (kept(&SAVED), kept(&SAVED_AXLES));
         MODEL_CAR.store(0, Relaxed);
         FRONT.store(front, Relaxed);
         REAR.store(rear, Relaxed);
         SET_FRONT.store(front, Relaxed);
         SET_REAR.store(rear, Relaxed);
+        AXLE_FRONT.store(axle_front, Relaxed);
+        AXLE_REAR.store(axle_rear, Relaxed);
+        SET_AXLE_FRONT.store(axle_front, Relaxed);
+        SET_AXLE_REAR.store(axle_rear, Relaxed);
         MODEL.store(kit, Relaxed);
         #[cfg(feature = "shop-diag")]
         tracing::info!(model = format_args!("{kit:08x}"), front, rear, "ride height: the player's car");
@@ -573,25 +640,37 @@ fn nudge(by: i32) {
         return;
     }
     let end = END.load(Relaxed);
-    let moved = |v: &AtomicI32| v.store((v.load(Relaxed) + by).clamp(LOWEST, HIGHEST), Relaxed);
-    if end != 1 {
-        moved(&FRONT);
-    }
-    if end != 0 {
-        moved(&REAR);
+    let moved = |v: &AtomicI32, low: i32, high: i32| v.store((v.load(Relaxed) + by).clamp(low, high), Relaxed);
+    match end {
+        3 => moved(&AXLE_FRONT, -AXLE_MOST, AXLE_MOST),
+        4 => moved(&AXLE_REAR, -AXLE_MOST, AXLE_MOST),
+        _ => {
+            if end != 1 {
+                moved(&FRONT, LOWEST, HIGHEST);
+            }
+            if end != 0 {
+                moved(&REAR, LOWEST, HIGHEST);
+            }
+        }
     }
 }
 
-/// The heights shown are set: kept for the model, and on the car from now on.
+/// The figures shown are set: kept for the model, and on the car from now on.
 fn confirm() {
     if MODEL.load(Relaxed) == 0 {
         return;
     }
     let end = usize::from(END.load(Relaxed));
     let was = active(end);
-    SET_FRONT.store(FRONT.load(Relaxed), Relaxed);
-    SET_REAR.store(REAR.load(Relaxed), Relaxed);
-    remember();
+    if end >= 3 {
+        SET_AXLE_FRONT.store(AXLE_FRONT.load(Relaxed), Relaxed);
+        SET_AXLE_REAR.store(AXLE_REAR.load(Relaxed), Relaxed);
+        remember_axles();
+    } else {
+        SET_FRONT.store(FRONT.load(Relaxed), Relaxed);
+        SET_REAR.store(REAR.load(Relaxed), Relaxed);
+        remember();
+    }
     if active(end) != was {
         look_again();
     }
@@ -672,9 +751,11 @@ fn look_again() {
             }
             tap(if right { 0x27 } else { 0x25 }) && wait(shown)
         };
-        if self::shown() && go(end != 2, false) {
+        // The next entry is to the right, but for the last of a row's.
+        let last = end == 2 || end == 4;
+        if self::shown() && go(!last, false) {
             nap(150);
-            go(end == 2, true);
+            go(last, true);
         }
         AGAIN_UNTIL.store(ms() + 150, Relaxed);
     });
@@ -792,8 +873,11 @@ pub(crate) fn step(drivetrain: u64) {
         // A preview left without being set: the car is as it was.
         FRONT.store(SET_FRONT.load(Relaxed), Relaxed);
         REAR.store(SET_REAR.load(Relaxed), Relaxed);
+        AXLE_FRONT.store(SET_AXLE_FRONT.load(Relaxed), Relaxed);
+        AXLE_REAR.store(SET_AXLE_REAR.load(Relaxed), Relaxed);
     }
-    let (front, rear) = (FRONT.load(Relaxed), REAR.load(Relaxed));
+    axles(first);
+    let (front, rear) = if HEIGHT_ON.load(Relaxed) { (FRONT.load(Relaxed), REAR.load(Relaxed)) } else { (0, 0) };
     let Ok(mut moved) = MOVED.lock() else { return };
     let at = moved.iter().position(|w| w.car == first);
     // Untouched cars stay so; one that was moved is followed back to its own heights.
@@ -856,19 +940,155 @@ fn offset(cm: i32) -> f32 {
     cm.clamp(LOWEST, HIGHEST) as f32 / 100.0
 }
 
+// ---- The wheel position ---------------------------------------------------------------------------------
+// A car's wheels hang from bones of its model's skeleton: each wheel's line of bones (wheel, camber, ...)
+// starts at a bone under the first one, the chassis ("suspension_f" and "suspension_r" on the Hellion),
+// whose position along the car (`y`, metres, more is further forward) is where that axle is. The game
+// reads it every frame, for the wheels drawn and for their physics alike, so moving it moves the axle
+// (seen: the front's 40 cm forward made the wheelbase 3.46 m from 3.06 m, drawn and driven). The skeleton
+// is the model's, in its fragment, so every car of the model has it: it is kept per model, as the
+// heights are, in `%LOCALAPPDATA%\ManualVI\axle.ini`.
+
+/// The table of functions of a fragment (a model's body, skeleton and wheels as loaded).
+const FRAGMENT_TABLE: u64 = 0x618_CD18;
+/// How fast an axle is brought to its place, metres a second.
+const AXLE_RATE: f32 = 0.5;
+static AXLE_STEPPED: AtomicU64 = AtomicU64::new(0);
+
+/// The axle bones of the fragment last looked at: each one's place for its position along the car, and
+/// whether it is the front's.
+struct AxleBones {
+    fragment: u64,
+    bones: Vec<(u64, bool)>,
+}
+static AXLE_BONES: Mutex<AxleBones> = Mutex::new(AxleBones { fragment: 0, bones: Vec::new() });
+/// The bones moved: the place, the model's own position, and the one written.
+static AXLES_MOVED: Mutex<Vec<(u64, f32, f32)>> = Mutex::new(Vec::new());
+
+/// The fragment of the car whose first wheel this is: the wheel's entity (`+0x1160`), its model (`+0x28`),
+/// the model's fragment (`+0x140`), known by its table of functions.
+fn fragment(first: u64) -> Option<u64> {
+    let entity = peek::<u64>(first + 0x1160).filter(|p| pointer_ok(*p))?;
+    let model = peek::<u64>(entity + 0x28).filter(|p| pointer_ok(*p))?;
+    let fragment = peek::<u64>(model + 0x140).filter(|p| pointer_ok(*p))?;
+    (peek::<u64>(fragment)? == base() + FRAGMENT_TABLE).then_some(fragment)
+}
+
+/// The bones that carry the axles: for each of the four wheels, the bone of its line that hangs from the
+/// chassis. The skeleton: fragment `+0x18` drawable, `+0x18` skeleton; its bones at `+0x28`, as many as
+/// the `u16` at `+0x6c`, each 0x50 bytes: position at `+0x10`, name at `+0x30`, parent (`i16`) at `+0x46`.
+/// None unless the front's and the rear's are others, and at most two each.
+fn find_axle_bones(fragment: u64) -> Vec<(u64, bool)> {
+    let found = || -> Option<Vec<(u64, bool)>> {
+        let drawable = peek::<u64>(fragment + 0x18).filter(|p| pointer_ok(*p))?;
+        let skeleton = peek::<u64>(drawable + 0x18).filter(|p| pointer_ok(*p))?;
+        let bones = peek::<u64>(skeleton + 0x28).filter(|p| pointer_ok(*p))?;
+        let count = u64::from(peek::<u16>(skeleton + 0x6c)?);
+        if count == 0 || count > 2048 {
+            return None;
+        }
+        let bone = |i: u64| bones + i * 0x50;
+        let parent = |i: u64| peek::<i16>(bone(i) + 0x46);
+        let (mut front, mut rear) = (Vec::new(), Vec::new());
+        for i in 0..count {
+            // (A name is characters: where it starts is not a multiple of 8.)
+            let Some(name) = peek::<u64>(bone(i) + 0x30).filter(|p| pointer_ok(*p & !7)).and_then(peek::<[u8; 9]>) else { continue };
+            let ahead = match &name {
+                b"wheel_lf\0" | b"wheel_rf\0" => true,
+                b"wheel_lr\0" | b"wheel_rr\0" => false,
+                _ => continue,
+            };
+            // Up its line, to the bone under the chassis.
+            let mut at = i;
+            for _ in 0..64 {
+                let p = parent(at)?;
+                if p <= 0 {
+                    break;
+                }
+                at = p as u64;
+                if at >= count {
+                    return None;
+                }
+            }
+            if at == 0 || parent(at)? != 0 {
+                return None;
+            }
+            let list = if ahead { &mut front } else { &mut rear };
+            if !list.contains(&at) {
+                list.push(at);
+            }
+        }
+        if front.is_empty() || rear.is_empty() || front.len() > 2 || rear.len() > 2 || front.iter().any(|f| rear.contains(f)) {
+            return None;
+        }
+        Some(front.iter().map(|&i| (bone(i) + 0x14, true)).chain(rear.iter().map(|&i| (bone(i) + 0x14, false))).collect())
+    };
+    found().unwrap_or_default()
+}
+
+/// On the player's drivetrain update: the model's wheel positions are added to its axles' own.
+fn axles(first: u64) {
+    let (front, rear) = if AXLES_ON.load(Relaxed) { (AXLE_FRONT.load(Relaxed), AXLE_REAR.load(Relaxed)) } else { (0, 0) };
+    let Ok(mut moved) = AXLES_MOVED.lock() else { return };
+    // Nothing asked and nothing moved: the bones are not looked for.
+    if front == 0 && rear == 0 && moved.is_empty() {
+        return;
+    }
+    let Some(fragment) = fragment(first) else { return };
+    let Ok(mut known) = AXLE_BONES.lock() else { return };
+    if known.fragment != fragment {
+        known.bones = find_axle_bones(fragment);
+        known.fragment = fragment;
+        tracing::info!(fragment = format_args!("{fragment:x}"), bones = known.bones.len(), "wheel position: the car's axles");
+    }
+    let now_ms = ms();
+    let gap = now_ms.saturating_sub(AXLE_STEPPED.swap(now_ms, Relaxed)).min(50);
+    let reach = AXLE_RATE * gap as f32 / 1000.0;
+    for &(at, ahead) in &known.bones {
+        let Some(now) = peek::<f32>(at).filter(|v| v.is_finite() && v.abs() < 20.0) else { continue };
+        let kept = moved.iter().position(|m| m.0 == at);
+        let own = own_offset(kept.map(|i| (moved[i].1, moved[i].2)), now);
+        let want = toward(now, own + (if ahead { front } else { rear }) as f32 / 100.0, reach);
+        if (now - want).abs() > 1e-5 {
+            // SAFETY: the bone's position in the model's fragment, read just above (writable data, read by
+            // the game each frame).
+            unsafe { (at as *mut f32).write_volatile(want) };
+            WRITTEN.store(true, Relaxed);
+        }
+        match kept {
+            Some(i) => moved[i] = (at, own, want),
+            None => moved.push((at, own, want)),
+        }
+    }
+    // A bone back at its own place is no longer followed.
+    moved.retain(|m| (m.1 - m.2).abs() > 1e-5);
+    if moved.len() > 64 {
+        moved.remove(0);
+    }
+}
+
 // ---- Kept between games ---------------------------------------------------------------------------------
 fn file() -> Option<std::path::PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("ManualVI").join("height.ini"))
 }
 
+fn axle_file() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("ManualVI").join("axle.ini"))
+}
+
 /// A line per model: `<model, hex>=<front> <rear>` (centimetres).
 fn parse(text: &str) -> HashMap<u32, (i32, i32)> {
+    parse_in(text, LOWEST, HIGHEST)
+}
+
+/// The same, each figure kept within `low..=high`.
+fn parse_in(text: &str, low: i32, high: i32) -> HashMap<u32, (i32, i32)> {
     text.lines()
         .filter_map(|l| {
             let (k, v) = l.trim().split_once('=')?;
             let mut v = v.split_whitespace().map(|x| x.parse::<i32>().ok());
             let (front, rear) = (v.next()??, v.next()??);
-            Some((u32::from_str_radix(k.trim(), 16).ok()?, (front.clamp(LOWEST, HIGHEST), rear.clamp(LOWEST, HIGHEST))))
+            Some((u32::from_str_radix(k.trim(), 16).ok()?, (front.clamp(low, high), rear.clamp(low, high))))
         })
         .collect()
 }
@@ -884,18 +1104,31 @@ fn load() {
     if let Ok(mut s) = SAVED.lock() {
         *s = Some(all);
     }
+    let axles = axle_file().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| parse_in(&t, -AXLE_MOST, AXLE_MOST)).unwrap_or_default();
+    if let Ok(mut s) = SAVED_AXLES.lock() {
+        *s = Some(axles);
+    }
 }
 
 /// The model's heights into the table and the file.
 fn remember() {
-    let (model, v) = (MODEL.load(Relaxed), (SET_FRONT.load(Relaxed), SET_REAR.load(Relaxed)));
-    let Ok(mut s) = SAVED.lock() else { return };
+    keep(&SAVED, (SET_FRONT.load(Relaxed), SET_REAR.load(Relaxed)), file);
+}
+
+/// The model's wheel positions into the table and the file.
+fn remember_axles() {
+    keep(&SAVED_AXLES, (SET_AXLE_FRONT.load(Relaxed), SET_AXLE_REAR.load(Relaxed)), axle_file);
+}
+
+fn keep(saved: &Mutex<Option<HashMap<u32, (i32, i32)>>>, v: (i32, i32), path: fn() -> Option<std::path::PathBuf>) {
+    let model = MODEL.load(Relaxed);
+    let Ok(mut s) = saved.lock() else { return };
     let all = s.get_or_insert_with(HashMap::new);
     all.insert(model, v);
     let text = written(all);
     drop(s);
     std::thread::spawn(move || {
-        if let Some(p) = file() {
+        if let Some(p) = path() {
             let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
             let _ = std::fs::write(p, text);
         }
