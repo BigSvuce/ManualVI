@@ -413,6 +413,7 @@ unsafe extern "C" fn on_native_pre(regs: *mut Regs) {
     {
         let (handler, args, _, argc, _) = native_slots(regs);
         super::susp::native_pre(handler, args, argc);
+        super::stickers::native_pre(handler, args, argc);
     }
     inject_pre(regs);
     if MOVING.load(Relaxed) == 0 { return; }
@@ -444,6 +445,7 @@ unsafe extern "C" fn on_native(regs: *mut Regs) {
     #[cfg(feature = "shop-diag")]
     super::shop_diag::native(handler, args, ret, argc, retc);
     super::susp::native_post(handler, args, ret, argc, retc);
+    super::stickers::native_post(handler, args, ret, argc, retc);
     // The script whose menu is up is running (it asks each frame whether it is to end).
     if handler == EXIT_ASKED && MENU_MACHINE.load(Relaxed) != 0 && u64::from(running().1) == MENU_TID.load(Relaxed) {
         MENU_ALIVE.store(super::ms(), Relaxed);

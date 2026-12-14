@@ -83,7 +83,13 @@ namespace ManualVI
         public static readonly Dictionary<string, Dictionary<string, string>> All = new Dictionary<string, Dictionary<string, string>>
         {
             { "ar", new Dictionary<string, string> {
-                { "Tab0", "الرئيسية" }, { "Tab1", "المميزات" }, { "Tab2", "الأزرار" }, { "Tab3", "العداد" },
+                { "Tab0", "الرئيسية" }, { "Tab1", "المميزات" }, { "Tab2", "الأزرار" }, { "Tab3", "العداد" }, { "Tab4", "ملصقاتي" },
+                { "StkFront", "الزجاج الأمامي" }, { "StkRear", "الزجاج الخلفي (لين 6)" }, { "StkAdd", "أضف ملصق" },
+                { "StkHow", "اضغط على خانة وحط صورة أو اكتب نص (عربي أو إنجليزي)، أو اسحب صورة من ملفاتك وحطها على الخانة." },
+                { "StkWhere", "في اللعبة: الكراج ← Cosmetics ← Decals ← Front Window Custom أو Rear Window Custom" },
+                { "StkWhen", "يبان في اللعبة بعد ما تشغلها من جديد." }, { "StkFolder", "افتح المجلد" },
+                { "StkSaved", "انحفظ. يبان في اللعبة بعد ما تشغلها من جديد." }, { "StkRemoved", "انحذف الملصق (راح لسلة المحذوفات)." },
+                { "StkInList", "بالقائمة: {0}" }, { "StkText", "نص" }, { "StkPicture", "صورة" }, { "StkBad", "ما قدرت أقرا الملف" },
                 { "GStyle", "الشكل" }, { "GTheme", "الألوان" }, { "GSize", "الحجم" }, { "GOpacity", "الوضوح" },
                 { "GPlace", "المكان على الشاشة" }, { "GPlaceHint", "اسحب العداد في الشاشة الصغيرة لأي مكان." }, { "GReset", "المكان الافتراضي" },
                 { "GNote", "ينحفظ على طول، وإذا اللعبة شغالة يتغير العداد فيها خلال ثانية." },
@@ -118,6 +124,7 @@ namespace ManualVI
                 { "Removed", "تم حذف المود." },
                 { "Failed", "ما تم: {0}" },
                 { "NoLog", "ما فيه سجل للحين، يطلع بعد ما تشغّل اللعبة مع المود." },
+                { "Stickers", "ملصقاتي" },
                 { "NotFound", "ما لقيت مجلد Larp ولا VODKA. اختره من «تغيير المجلد»." },
                 { "FolderSet", "تم اختيار المجلد." },
                 { "AppUpdated", "تم تحديث البرنامج إلى {0}." },
@@ -129,7 +136,13 @@ namespace ManualVI
                 { "ReadyLatest", "عندك آخر نسخة من المود. شغّل اللعبة واستمتع." },
             } },
             { "en", new Dictionary<string, string> {
-                { "Tab0", "Home" }, { "Tab1", "Features" }, { "Tab2", "Controls" }, { "Tab3", "Gauge" },
+                { "Tab0", "Home" }, { "Tab1", "Features" }, { "Tab2", "Controls" }, { "Tab3", "Gauge" }, { "Tab4", "Stickers" },
+                { "StkFront", "Windscreen" }, { "StkRear", "Rear window (up to 6)" }, { "StkAdd", "Add a sticker" },
+                { "StkHow", "Click a slot to put a picture or type a text (any language), or drag a picture from your files onto a slot." },
+                { "StkWhere", "In the game: garage > Cosmetics > Decals > Front Window Custom or Rear Window Custom" },
+                { "StkWhen", "Shows in the game after you start it again." }, { "StkFolder", "Open the folder" },
+                { "StkSaved", "Saved. It shows in the game after you start it again." }, { "StkRemoved", "Sticker removed (to the Recycle Bin)." },
+                { "StkInList", "In the list: {0}" }, { "StkText", "Text" }, { "StkPicture", "Picture" }, { "StkBad", "Could not read the file" },
                 { "GStyle", "Style" }, { "GTheme", "Colours" }, { "GSize", "Size" }, { "GOpacity", "Opacity" },
                 { "GPlace", "Position on screen" }, { "GPlaceHint", "Drag the gauge on the small screen to any place." }, { "GReset", "Default place" },
                 { "GNote", "Saved at once; with the game running, its gauge changes within a second." },
@@ -164,6 +177,7 @@ namespace ManualVI
                 { "Removed", "Mod removed." },
                 { "Failed", "Failed: {0}" },
                 { "NoLog", "No log yet; it appears once the game has run with the mod." },
+                { "Stickers", "My stickers" },
                 { "NotFound", "No Larp or VODKA folder found. Pick it with \"Change\"." },
                 { "FolderSet", "Folder set." },
                 { "AppUpdated", "App updated to {0}." },
@@ -187,7 +201,7 @@ namespace ManualVI
 
     class App : Form
     {
-        public const string AppVersion = "1.15.0";
+        public const string AppVersion = "1.16.0";
         const string Repo = "Lqpv/ManualVI";
         const float W = 960, H = 600;
 
@@ -258,6 +272,25 @@ namespace ManualVI
             };
             preview.Start();
 
+            // Pictures dropped on a sticker slot.
+            AllowDrop = true;
+            DragEnter += (s, e) => { e.Effect = page == "stickers" && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+            DragDrop += (s, e) =>
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files == null || files.Length == 0) return;
+                var at = PointToClient(new Point(e.X, e.Y));
+                var h = HotAt(at);
+                if (h == null || !h.Id.StartsWith("stk:")) return;
+                var parts = h.Id.Split(':');
+                string folder = parts[1];
+                int index = int.Parse(parts[2]);
+                var list = Manual6.Stickers.Files(folder, folder == "front" ? 1 : Manual6.Stickers.Rear);
+                string existing = index < list.Count ? list[index] : null;
+                string file = files[0];
+                BeginInvoke(new Action(() => EditSticker(folder, index, existing, file)));
+            };
+
             status = updated ? string.Format(T("AppUpdated"), AppVersion) : larpDir == "" ? T("NotFound") : T("Checking");
             Shown += delegate { CheckForUpdates(); };
         }
@@ -282,11 +315,18 @@ namespace ManualVI
         // ---- Drawing helpers (logical 960x600 units; mirrored for Arabic) -------------------------------------
         static Color A(int a, int r, int g, int b) { return Color.FromArgb(a, r, g, b); }
 
-        Font F(float px, bool bold)
+        // Body text (the language's font), titles (the heading face), and text of any language (names typed by the user).
+        Font F(float px, bool bold) { return Face(Theme.Body(Rtl), px, bold ? FontStyle.Bold : FontStyle.Regular); }
+        Font HF(float px) { string fam = Theme.Heading(Rtl); return Face(fam, px, HeadingStyle(fam)); }
+        Font FA(float px, bool bold) { return Face(Theme.Any, px, bold ? FontStyle.Bold : FontStyle.Regular); }
+        // "Bahnschrift SemiBold" is already heavy; any other heading face is made bold.
+        static FontStyle HeadingStyle(string family) { return family.StartsWith("Bahnschrift") ? FontStyle.Regular : FontStyle.Bold; }
+
+        Font Face(string family, float px, FontStyle style)
         {
-            string key = px + (bold ? "b" : "");
+            string key = family + "|" + px + "|" + (int)style;
             Font f;
-            if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font("Segoe UI", px, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+            if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(family, px, style, GraphicsUnit.Pixel);
             return f;
         }
 
@@ -349,6 +389,7 @@ namespace ManualVI
             if (page == "home") DrawHome(g);
             else if (page == "features") DrawFeatures(g);
             else if (page == "controls") DrawControls(g);
+            else if (page == "stickers") DrawStickers(g);
             else DrawGauge(g);
             DrawTopBar(g);
             DrawFooter(g);
@@ -357,28 +398,36 @@ namespace ManualVI
         void DrawBackground(Graphics g)
         {
             var body = new RectangleF(0, 0, W, H);
-            using (var b = new LinearGradientBrush(body, Color.Black, Color.Black, 35f))
-            {
-                b.InterpolationColors = new ColorBlend
-                {
-                    Colors = new[] { Color.FromArgb(28, 20, 52), Color.FromArgb(92, 44, 110), Color.FromArgb(176, 78, 118), Color.FromArgb(232, 146, 92) },
-                    Positions = new[] { 0f, 0.45f, 0.75f, 1f }
-                };
-                g.FillRectangle(b, body);
-            }
+            using (var b = new LinearGradientBrush(body, Color.FromArgb(20, 21, 27), Theme.Bg, 90f)) g.FillRectangle(b, body);
+            // A warm light from the top corner, a cool one low on the other side.
+            Glow(g, Rtl ? 80 : W - 80, -40, 560, A(70, 255, 110, 20));
+            Glow(g, Rtl ? W - 60 : 60, H + 40, 460, A(34, 70, 120, 255));
+            // Fine diagonal lines, like a carbon weave, very faint.
+            using (var pen = new Pen(A(7, 255, 255, 255), 1f))
+                for (float x = -H; x < W; x += 14) g.DrawLine(pen, x, H, x + H, 0);
 
             // The gear knob (home page only).
             if (page == "home") DrawShifter(g);
 
             // Dark side behind the text, and the bottom.
             var side = new RectangleF(0, 0, W, H);
-            using (var b = new LinearGradientBrush(side, A(220, 14, 12, 22), A(0, 14, 12, 22), Rtl ? 180f : 0f))
+            using (var b = new LinearGradientBrush(side, A(200, 14, 15, 19), A(0, 14, 15, 19), Rtl ? 180f : 0f))
             {
                 b.Blend = new Blend { Factors = new[] { 0f, 0.35f, 1f, 1f }, Positions = new[] { 0f, 0.4f, 0.72f, 1f } };
                 g.FillRectangle(b, side);
             }
             var bottom = new RectangleF(0, 330, W, 270);
-            using (var b = new LinearGradientBrush(bottom, A(0, 10, 10, 16), A(200, 10, 10, 16), 90f)) g.FillRectangle(b, bottom);
+            using (var b = new LinearGradientBrush(bottom, A(0, 10, 11, 14), A(170, 10, 11, 14), 90f)) g.FillRectangle(b, bottom);
+        }
+
+        static void Glow(Graphics g, float cx, float cy, float rad, Color c)
+        {
+            using (var path = new GraphicsPath())
+            {
+                path.AddEllipse(cx - rad, cy - rad, rad * 2, rad * 2);
+                using (var pb = new PathGradientBrush(path) { CenterColor = c, SurroundColors = new[] { Color.FromArgb(0, c) } })
+                    g.FillPath(pb, path);
+            }
         }
 
         static Image shifter;
@@ -395,21 +444,29 @@ namespace ManualVI
             using (var glow = new GraphicsPath())
             {
                 glow.AddEllipse(cx - 175, cy - 175, 350, 350);
-                using (var pb = new PathGradientBrush(glow) { CenterColor = A(110, 200, 120, 255), SurroundColors = new[] { A(0, 200, 120, 255) } })
+                using (var pb = new PathGradientBrush(glow) { CenterColor = A(120, 255, 130, 40), SurroundColors = new[] { A(0, 255, 130, 40) } })
                     g.FillPath(pb, glow);
             }
             using (var shadow = new SolidBrush(A(70, 0, 0, 0))) g.FillEllipse(shadow, cx - size / 2 + 4, cy - size / 2 + 10, size, size);
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(shifter, cx - size / 2, cy - size / 2, size, size);
+            const float sat = 0.12f, lr = 0.3086f * (1 - sat), lg = 0.6094f * (1 - sat), lb = 0.0820f * (1 - sat);
+            using (var ia = new System.Drawing.Imaging.ImageAttributes())
+            {
+                ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[] {
+                    new[] { lr + sat, lr, lr, 0f, 0f }, new[] { lg, lg + sat, lg, 0f, 0f }, new[] { lb, lb, lb + sat, 0f, 0f },
+                    new[] { 0f, 0f, 0f, 1f, 0f }, new[] { 0.03f, 0.01f, -0.01f, 0f, 1f } }));
+                g.DrawImage(shifter, new Rectangle((int)(cx - size / 2), (int)(cy - size / 2), (int)size, (int)size), 0, 0, shifter.Width, shifter.Height, GraphicsUnit.Pixel, ia);
+            }
         }
 
         void DrawTopBar(Graphics g)
         {
-            g.FillRectangle(new SolidBrush(A(170, 12, 11, 18)), 0, 0, W, 60);
+            using (var b = new SolidBrush(A(235, Theme.Bar.R, Theme.Bar.G, Theme.Bar.B))) g.FillRectangle(b, 0, 0, W, 60);
+            using (var pen = new Pen(Theme.Line, 1f)) g.DrawLine(pen, 0, 60, W, 60);
 
             var logo = M(20, 13, 34, 34);
             using (var p = Round(logo, 9))
-            using (var b = new LinearGradientBrush(logo, Color.FromArgb(124, 92, 255), Color.FromArgb(255, 92, 168), 45f))
+            using (var b = new LinearGradientBrush(logo, Theme.Accent2, Theme.Accent, 45f))
                 g.FillPath(b, p);
             using (var pen = new Pen(Color.White, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
@@ -417,30 +474,31 @@ namespace ManualVI
                 for (int i = 0; i < 3; i++) g.DrawLine(pen, x + 10 + i * 7, y + 9, x + 10 + i * 7, y + 25);
                 g.DrawLine(pen, x + 10, y + 17, x + 24, y + 17);
             }
-            using (var kb = new SolidBrush(Color.FromArgb(255, 214, 80))) g.FillEllipse(kb, logo.X + 21, logo.Y + 22, 6, 6);
-            Txt(g, "ManualVI", F(21, true), Color.White, M(62, 10, 130, 40), 0, false, true);
+            using (var kb = new SolidBrush(Theme.OnAccent)) g.FillEllipse(kb, logo.X + 21, logo.Y + 22, 6, 6);
+            Txt(g, "ManualVI", Face(Theme.Heading(false), 22, HeadingStyle(Theme.Heading(false))), Color.White, M(62, 10, 130, 40), 0, false, true);
 
-            string[] pages = { "home", "features", "controls", "gauge" };
+            string[] pages = { "home", "features", "controls", "gauge", "stickers" };
             for (int i = 0; i < pages.Length; i++)
             {
                 string id = "tab" + i, pg = pages[i];
-                var r = M(200 + i * 100, 13, 92, 34);
-                if (page == pg) Fill(g, r, 17, A(46, 255, 255, 255));
-                else if (Hov(id)) Fill(g, r, 17, A(22, 255, 255, 255));
-                Txt(g, T("Tab" + i), F(15, page == pg), page == pg ? Color.White : A(190, 255, 255, 255), r, 1);
+                var r = M(196 + i * 90, 13, 86, 34);
+                if (Hov(id) && page != pg) Fill(g, r, 10, A(16, 255, 255, 255));
+                Txt(g, T("Tab" + i), F(15, page == pg), page == pg ? Color.White : Hov(id) ? Theme.Text : Theme.Muted, r, 1);
+                if (page == pg) Fill(g, new RectangleF(r.X + 22, 56, r.Width - 44, 4), 2, Theme.Accent);
                 AddHot(id, r, () => { page = pg; });
             }
 
             Color dot; string pill;
             Pill(out dot, out pill);
-            var pr = M(640, 15, 156, 30);
-            Fill(g, pr, 15, A(150, 0, 0, 0));
-            Border(g, pr, 15, A(30, 255, 255, 255));
+            var pr = M(656, 15, 142, 30);
+            Fill(g, pr, 15, Theme.Panel);
+            Border(g, pr, 15, Theme.Line);
             using (var b = new SolidBrush(dot)) g.FillEllipse(b, Rtl ? pr.Right - 22 : pr.X + 14, pr.Y + 11, 8, 8);
             Txt(g, pill, F(13, true), Color.White, new RectangleF(pr.X + (Rtl ? 8 : 28), pr.Y, pr.Width - 36, pr.Height), 0);
 
             var lr = M(806, 15, 64, 30);
-            Fill(g, lr, 15, Hov("lang") ? A(40, 255, 255, 255) : A(16, 255, 255, 255));
+            Fill(g, lr, 15, Hov("lang") ? Theme.PanelHot : Theme.Panel);
+            Border(g, lr, 15, Theme.Line);
             Txt(g, T("Lang"), F(13, false), Color.White, lr, 1);
             AddHot("lang", lr, () => { lang = Rtl ? "en" : "ar"; SaveSettings(); });
 
@@ -461,11 +519,210 @@ namespace ManualVI
 
         void DrawFooter(Graphics g)
         {
-            g.FillRectangle(new SolidBrush(A(215, 9, 8, 13)), 0, 572, W, 28);
+            using (var b = new SolidBrush(A(235, Theme.Bar.R, Theme.Bar.G, Theme.Bar.B))) g.FillRectangle(b, 0, 572, W, 28);
+            using (var pen = new Pen(Theme.Line, 1f)) g.DrawLine(pen, 0, 572, W, 572);
             Txt(g, (larpDir == "" ? "Larp" : RunnerName(larpDir)) + ": " + (larpDir == "" ? "-" : larpDir), F(12, false), A(150, 255, 255, 255), M(20, 572, 600, 28), 0, false, true);
             var gr = M(700, 572, 240, 28);
             Txt(g, "ManualVI v" + AppVersion + "  ·  GitHub", F(12, false), Hov("github") ? Color.White : A(150, 255, 255, 255), gr, 2, false, true);
             AddHot("github", gr, () => { Process.Start("https://github.com/" + Repo + "/releases"); });
+        }
+
+        static void OpenStickers()
+        {
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManualVI", "stickers");
+            Directory.CreateDirectory(Path.Combine(root, "front"));
+            Directory.CreateDirectory(Path.Combine(root, "rear"));
+            string help = Path.Combine(root, "README.txt");
+            if (!File.Exists(help))
+                File.WriteAllText(help,
+                    "ملصقات الزجاج الخاصة فيك (كراج اللعبة: Decals > Front Window Custom / Rear Window Custom)\r\n" +
+                    "- front: ملصق واحد للزجاج الأمامي. rear: لين ستة ملصقات للزجاج الخلفي (بترتيب الأسماء).\r\n" +
+                    "- صور: png jpg bmp gif (تنحط في 256x64، يعني عرضها أربع مرات طولها).\r\n" +
+                    "- نص: ملف txt، كل سطر فيه سطر على الملصق (عربي أو إنجليزي). أول سطر مثل #FFD700 يغيّر اللون.\r\n" +
+                    "- اسم الملف هو اسم الملصق في القائمة. التغيير يبان لما تركّب الملصق من جديد أو بعد ما ترجع تشغّل اللعبة.\r\n\r\n" +
+                    "Your own window stickers (garage: Decals > Front Window Custom / Rear Window Custom)\r\n" +
+                    "- front: one sticker for the windscreen. rear: up to six for the rear window (in name order).\r\n" +
+                    "- Pictures: png jpg bmp gif (fitted into 256x64, four times as wide as tall).\r\n" +
+                    "- Text: a .txt file, each line a line on the sticker (any language). A first line like #FFD700 sets the colour.\r\n" +
+                    "- The file's name is the sticker's name in the list. A change shows when the sticker is fitted again, or after a restart.\r\n",
+                    new System.Text.UTF8Encoding(true));
+            Process.Start("explorer.exe", "\"" + root + "\"");
+        }
+
+        // ---- The stickers page: the garage's "Front/Rear Window Custom" stickers (one front, six rear) --------
+        string stkMsg = "";
+        readonly Dictionary<string, Bitmap> stkCache = new Dictionary<string, Bitmap>();
+
+        void DrawStickers(Graphics g)
+        {
+            Txt(g, T("Tab4"), HF(32), Color.White, M(48, 76, 400, 46));
+            var front = Manual6.Stickers.Files("front", Manual6.Stickers.Front);
+            var rear = Manual6.Stickers.Files("rear", Manual6.Stickers.Rear);
+
+            Txt(g, T("StkFront"), F(13, true), Theme.Accent2, M(48, 126, 280, 20));
+            StickerCard(g, "front", 0, front.Count > 0 ? front[0] : null, 48, 148, false, false);
+
+            // How it works, and the folder.
+            var info = M(340, 148, 572, 118);
+            Fill(g, info, 12, Theme.Panel);
+            Border(g, info, 12, A(28, 255, 255, 255));
+            Txt(g, T("StkHow"), F(13.5f, false), Color.White, M(356, 156, 540, 40), 0, true);
+            Txt(g, T("StkWhere"), F(12.5f, false), A(185, 255, 255, 255), M(356, 198, 540, 34), 0, true);
+            Txt(g, stkMsg.Length > 0 ? stkMsg : T("StkWhen"), F(12.5f, stkMsg.Length > 0), stkMsg.Length > 0 ? Theme.Good : Theme.Muted, M(356, 234, 380, 24));
+            var fb = M(756, 230, 140, 28);
+            Fill(g, fb, 14, Hov("stkdir") ? Theme.Accent : Theme.PanelHot);
+            Border(g, fb, 14, Hov("stkdir") ? Theme.Accent : Theme.FieldLine);
+            Txt(g, T("StkFolder"), F(12.5f, Hov("stkdir")), Hov("stkdir") ? Theme.OnAccent : Color.White, fb, 1);
+            AddHot("stkdir", fb, OpenStickers);
+
+            Txt(g, T("StkRear"), F(13, true), Theme.Accent2, M(48, 278, 400, 20));
+            for (int i = 0; i < Manual6.Stickers.Rear; i++)
+            {
+                // Only the first free slot takes a new sticker (the slots follow the files' order).
+                string file = i < rear.Count ? rear[i] : null;
+                StickerCard(g, "rear", i, file, 48 + (i % 3) * 292, 300 + (i / 3) * 130, file != null && i > 0, file != null && i < rear.Count - 1);
+            }
+        }
+
+        // One slot: its sticker on dark glass, its name, and (on hover) move and delete; empty: "+ Add a sticker".
+        void StickerCard(Graphics g, string folder, int i, string file, float x, float y, bool canEarlier, bool canLater)
+        {
+            string id = "stk:" + folder + ":" + i;
+            int count = Manual6.Stickers.Files(folder, folder == "front" ? 1 : Manual6.Stickers.Rear).Count;
+            bool open = file != null || i == count;   // filled, or the next free slot
+            var r = M(x, y, 280, 118);
+            bool hot = Hov(id) || (hover != null && hover.StartsWith(id + ":"));
+            Fill(g, r, 12, hot && open ? Theme.PanelHot : Theme.Panel);
+            var glass = M(x + 12, y + 10, 256, 64);
+            if (file == null)
+            {
+                using (var pen = new Pen(A(open ? (hot ? 150 : 90) : 35, 255, 255, 255), 1.4f) { DashStyle = DashStyle.Dash })
+                using (var p = Round(glass, 8)) g.DrawPath(pen, p);
+                if (open)
+                {
+                    Txt(g, "+  " + T("StkAdd"), F(14, true), hot ? Color.White : A(190, 255, 255, 255), glass, 1);
+                    AddHot(id, r, () => EditSticker(folder, i, null, null));
+                }
+                Border(g, r, 12, A(20, 255, 255, 255));
+                Txt(g, (folder == "front" ? "F" : "R" + (i + 1)), F(12, false), A(open ? 110 : 60, 255, 255, 255), M(x + 12, y + 82, 60, 26), 0, false, true);
+                return;
+            }
+            Border(g, r, 12, A(hot ? 60 : 28, 255, 255, 255));
+            using (var p = Round(glass, 8))
+            {
+                var keep = g.Clip;
+                g.SetClip(p, CombineMode.Intersect);
+                StickerEditor.Glass(g, glass);
+                var bmp = StickerPreview(file);
+                if (bmp != null)
+                {
+                    var im = g.InterpolationMode;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(bmp, glass);
+                    g.InterpolationMode = im;
+                }
+                else Txt(g, T("StkBad"), F(12, false), A(160, 255, 120, 120), glass, 1);
+                g.Clip = keep;
+            }
+            AddHot(id, r, () => EditSticker(folder, i, file, null));
+
+            string name = Manual6.Stickers.Name(file);
+            string shown = Manual6.Stickers.Shown(name, folder == "front" ? "f1" : "r" + (i + 1));
+            Txt(g, name, FA(14, true), Color.White, M(x + 12, y + 80, hot ? 150 : 256, 20));
+            Txt(g, (Manual6.Stickers.IsText(file) ? T("StkText") : T("StkPicture")) + (shown != name ? "  ·  " + string.Format(T("StkInList"), shown) : ""),
+                F(11.5f, false), A(150, 255, 255, 255), M(x + 12, y + 99, hot ? 150 : 256, 16));
+            if (!hot) return;
+            // Move earlier / later (rear), and delete.
+            float bx = x + 268 - 26;
+            var del = M(bx, y + 84, 26, 26);
+            Fill(g, del, 8, Hov(id + ":del") ? Color.FromArgb(196, 43, 28) : A(40, 255, 255, 255));
+            using (var pen = new Pen(Color.White, 1.5f))
+            {
+                g.DrawLine(pen, del.X + 9, del.Y + 9, del.Right - 9, del.Bottom - 9);
+                g.DrawLine(pen, del.Right - 9, del.Y + 9, del.X + 9, del.Bottom - 9);
+            }
+            AddHot(id + ":del", del, () => { StickerEditor.Recycle(file); AfterStickers(T("StkRemoved")); });
+            if (folder != "rear") return;
+            var later = M(bx - 32, y + 84, 26, 26);
+            var earlier = M(bx - 64, y + 84, 26, 26);
+            if (canEarlier) Arrow(g, id + ":up", earlier, Rtl, () => MoveSticker(i, -1));
+            if (canLater) Arrow(g, id + ":down", later, !Rtl, () => MoveSticker(i, +1));
+        }
+
+        // A small button with an arrow (pointing right, or left).
+        void Arrow(Graphics g, string id, RectangleF r, bool right, Action a)
+        {
+            Fill(g, r, 8, Hov(id) ? A(80, 255, 255, 255) : A(40, 255, 255, 255));
+            float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, d = right ? 1 : -1;
+            using (var pen = new Pen(Color.White, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                g.DrawLines(pen, new[] { new PointF(cx - 3 * d, cy - 6), new PointF(cx + 3 * d, cy), new PointF(cx - 3 * d, cy + 6) });
+            AddHot(id, r, a);
+        }
+
+        Bitmap StickerPreview(string file)
+        {
+            string key;
+            try { var fi = new FileInfo(file); key = fi.FullName + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks; }
+            catch { return null; }
+            Bitmap bmp;
+            if (!stkCache.TryGetValue(key, out bmp))
+            {
+                bmp = Manual6.Stickers.Picture(file);
+                stkCache[key] = bmp;
+            }
+            return bmp;
+        }
+
+        void EditSticker(string folder, int index, string file, string dropped)
+        {
+            using (var d = new StickerEditor(Rtl, folder, index, file, dropped))
+            {
+                d.ShowDialog(this);
+                if (d.Changed) AfterStickers(T("StkSaved"));
+            }
+        }
+
+        // Rear slot i swaps places with its neighbour.
+        void MoveSticker(int i, int step)
+        {
+            var rear = Manual6.Stickers.Files("rear", Manual6.Stickers.Rear);
+            int j = i + step;
+            if (i < 0 || j < 0 || i >= rear.Count || j >= rear.Count) return;
+            try
+            {
+                string a = rear[i], b = rear[j], tmp = a + ".move";
+                File.Move(a, tmp);
+                File.Move(b, Numbered(b, i));
+                File.Move(tmp, Numbered(a, j));
+            }
+            catch (Exception ex) { stkMsg = ex.Message; }
+            AfterStickers(T("StkSaved"));
+        }
+
+        // The file's path with the number of slot i in front of its name.
+        static string Numbered(string file, int i)
+        {
+            return Path.Combine(Path.GetDirectoryName(file), (i + 1) + " " + Manual6.Stickers.Name(file) + Path.GetExtension(file));
+        }
+
+        // After a change: the rear files numbered 1.. in their order, the mod's pictures made again.
+        void AfterStickers(string msg)
+        {
+            try
+            {
+                var rear = Manual6.Stickers.Files("rear", 9);
+                for (int i = 0; i < rear.Count; i++)
+                {
+                    string want = Numbered(rear[i], i);
+                    if (!string.Equals(Path.GetFileName(rear[i]), Path.GetFileName(want), StringComparison.Ordinal) && !File.Exists(want)) File.Move(rear[i], want);
+                }
+                Manual6.Stickers.Refresh();
+            }
+            catch (Exception ex) { msg = ex.Message; }
+            foreach (var b in stkCache.Values) if (b != null) b.Dispose();
+            stkCache.Clear();
+            stkMsg = msg;
+            Invalidate();
         }
 
         void DrawHome(Graphics g)
@@ -473,9 +730,9 @@ namespace ManualVI
             var tr = M(42, 92, 560, 90);
             using (var path = new GraphicsPath())
             using (var sf = new StringFormat { Alignment = Rtl ? StringAlignment.Far : StringAlignment.Near, LineAlignment = StringAlignment.Center })
-            using (var b = new LinearGradientBrush(tr, Color.FromArgb(196, 170, 255), Color.FromArgb(255, 170, 110), 0f))
+            using (var b = new LinearGradientBrush(tr, Color.White, Theme.Accent2, 0f))
             {
-                path.AddString("ManualVI", new FontFamily("Segoe UI"), (int)FontStyle.Bold, 72, tr, sf);
+                path.AddString("ManualVI", new FontFamily(Theme.Heading(false)), (int)HeadingStyle(Theme.Heading(false)), 76, tr, sf);
                 using (var shadow = (GraphicsPath)path.Clone())
                 {
                     shadow.Transform(new Matrix(1, 0, 0, 1, 0, 3));
@@ -483,7 +740,7 @@ namespace ManualVI
                 }
                 g.FillPath(b, path);
             }
-            Txt(g, T("Tagline"), F(16, false), A(235, 255, 255, 255), M(50, 180, 560, 26));
+            Txt(g, T("Tagline"), F(15, false), A(235, 255, 255, 255), M(50, 180, 596, 26));
 
             var pr = M(50, 216, 220, 30);
             Fill(g, pr, 15, A(160, 0, 0, 0));
@@ -508,13 +765,13 @@ namespace ManualVI
         void Card(Graphics g, string id, float x, int glyph, string cap, string title, string sub, bool subLtr, Action act)
         {
             var r = M(x, 424, 194, 112);
-            Fill(g, r, 12, Hov(id) ? A(215, 40, 36, 56) : A(185, 16, 15, 24));
+            Fill(g, r, 12, Hov(id) ? Theme.PanelHot : Theme.Panel);
             Border(g, r, 12, A(Hov(id) ? 60 : 28, 255, 255, 255));
             var tile = M(x + 10, 434, 62, 92);
             Color[][] hues = {
-                new[] { Color.FromArgb(70, 120, 255), Color.FromArgb(150, 90, 255) },
-                new[] { Color.FromArgb(255, 110, 140), Color.FromArgb(255, 160, 90) },
-                new[] { Color.FromArgb(40, 190, 140), Color.FromArgb(60, 140, 230) } };
+                new[] { Theme.Accent2, Theme.Accent },
+                new[] { Color.FromArgb(96, 112, 140), Color.FromArgb(58, 70, 96) },
+                new[] { Color.FromArgb(46, 176, 136), Color.FromArgb(28, 120, 110) } };
             using (var p = Round(tile, 9))
             using (var b = new LinearGradientBrush(tile, hues[glyph][0], hues[glyph][1], 60f))
                 g.FillPath(b, p);
@@ -538,7 +795,7 @@ namespace ManualVI
                 }
             }
             float tx = x + 82;
-            Txt(g, cap, F(12, true), Color.FromArgb(255, 180, 70), M(tx, 436, 104, 18));
+            Txt(g, cap, F(12, true), Theme.Accent2, M(tx, 436, 104, 18));
             Txt(g, title, F(16, true), Color.White, M(tx, 456, 104, 26));
             Txt(g, sub, F(12, false), A(160, 255, 255, 255), M(tx, 500, 104, 20), 0, false, subLtr);
             AddHot(id, r, () => { if (!busy) act(); });
@@ -547,8 +804,8 @@ namespace ManualVI
         void DrawPlayPanel(Graphics g)
         {
             var panel = M(664, 316, 272, 220);
-            Fill(g, panel, 16, A(230, 14, 13, 20));
-            Border(g, panel, 16, A(34, 255, 255, 255));
+            Fill(g, panel, 16, A(240, Theme.Panel.R, Theme.Panel.G, Theme.Panel.B));
+            Border(g, panel, 16, Theme.Line);
 
             string label; Action act;
             MainAction(out label, out act);
@@ -557,10 +814,10 @@ namespace ManualVI
             else
             {
                 using (var p = Round(br, 10))
-                using (var b = new LinearGradientBrush(br, Hov("main") ? Color.FromArgb(235, 235, 240) : Color.White, Hov("main") ? Color.FromArgb(205, 205, 212) : Color.FromArgb(222, 222, 228), 90f))
+                using (var b = new LinearGradientBrush(br, Hov("main") ? Color.FromArgb(255, 204, 120) : Theme.Accent2, Hov("main") ? Color.FromArgb(255, 140, 50) : Theme.Accent, 90f))
                     g.FillPath(b, p);
             }
-            Txt(g, busy ? T("BtnBusy") : label, F(20, true), busy ? A(200, 255, 255, 255) : Color.FromArgb(20, 18, 28), br, 1);
+            Txt(g, busy ? T("BtnBusy") : label, HF(21), busy ? A(200, 255, 255, 255) : Theme.OnAccent, br, 1);
             if (!busy) AddHot("main", br, act);
 
             if (busy)
@@ -569,7 +826,7 @@ namespace ManualVI
                 Fill(g, track, 2, A(40, 255, 255, 255));
                 float seg = 70, pos = spin * (240 + seg) - seg;
                 float a = Math.Max(0, pos), bnd = Math.Min(240, pos + seg);
-                if (bnd > a) Fill(g, M(680 + a, 398, bnd - a, 4), 2, Color.FromArgb(120, 200, 255));
+                if (bnd > a) Fill(g, M(680 + a, 398, bnd - a, 4), 2, Theme.Accent);
             }
 
             string inst = InstalledVersion();
@@ -596,17 +853,17 @@ namespace ManualVI
 
         void DrawFeatures(Graphics g)
         {
-            Txt(g, T("Tab1"), F(30, true), Color.White, M(48, 84, 600, 46));
+            Txt(g, T("Tab1"), HF(32), Color.White, M(48, 84, 600, 46));
             var list = Strings.Features[lang];
             // Three columns of cards: fifteen fit between the title and the footer.
             for (int i = 0; i < list.Length; i++)
             {
                 float x = 48 + (i % 3) * 292, y = 138 + (i / 3) * 84;
                 var r = M(x, y, 280, 76);
-                Fill(g, r, 12, A(190, 16, 15, 24));
+                Fill(g, r, 12, Theme.Panel);
                 Border(g, r, 12, A(28, 255, 255, 255));
                 using (var p = Round(M(x + 11, y + 14, 4, 48), 2))
-                using (var b = new LinearGradientBrush(M(x + 11, y + 14, 4, 48), Color.FromArgb(160, 120, 255), Color.FromArgb(255, 150, 90), 90f))
+                using (var b = new LinearGradientBrush(M(x + 11, y + 14, 4, 48), Theme.Accent, Theme.Accent2, 90f))
                     g.FillPath(b, p);
                 Txt(g, list[i][0], F(15, true), Color.White, M(x + 26, y + 8, 244, 24));
                 Txt(g, list[i][1], F(12.5f, false), A(185, 255, 255, 255), M(x + 26, y + 33, 244, 38), 0, true);
@@ -615,7 +872,7 @@ namespace ManualVI
 
         void DrawControls(Graphics g)
         {
-            Txt(g, T("Tab2"), F(30, true), Color.White, M(48, 84, 600, 46));
+            Txt(g, T("Tab2"), HF(32), Color.White, M(48, 84, 600, 46));
             string[][] rows = {
                 new[] { "B + X", "○ + □", T("Ctrl0") },
                 new[] { "B / X", "○ / □", T("Ctrl1") },
@@ -626,19 +883,21 @@ namespace ManualVI
             Txt(g, "PlayStation", F(12, true), A(150, 255, 255, 255), M(184, 138, 120, 18), 1, false, true);
             for (int i = 0; i < rows.Length; i++)
             {
-                float y = 160 + i * 70;
-                var r = M(48, y, 620, 58);
-                Fill(g, r, 12, A(190, 16, 15, 24));
+                float y = 160 + i * 64;
+                var r = M(48, y, 620, 56);
+                Fill(g, r, 12, Theme.Panel);
                 Border(g, r, 12, A(28, 255, 255, 255));
-                var k1 = M(64, y + 13, 110, 32);
-                Fill(g, k1, 8, A(46, 255, 255, 255));
+                var k1 = M(64, y + 12, 110, 32);
+                Fill(g, k1, 8, Theme.PanelHot);
+                Border(g, k1, 8, Theme.FieldLine);
                 Txt(g, rows[i][0], F(15, true), Color.White, k1, 1, false, true);
-                var k2 = M(184, y + 13, 120, 32);
-                Fill(g, k2, 8, A(46, 255, 255, 255));
+                var k2 = M(184, y + 12, 120, 32);
+                Fill(g, k2, 8, Theme.PanelHot);
+                Border(g, k2, 8, Theme.FieldLine);
                 Txt(g, rows[i][1], F(15, true), Color.White, k2, 1);
-                Txt(g, rows[i][2], F(16, false), Color.White, M(324, y, 330, 58));
+                Txt(g, rows[i][2], F(16, false), Color.White, M(324, y, 330, 56));
             }
-            Txt(g, T("CtrlNote"), F(14, false), A(180, 255, 255, 255), M(48, 446, 620, 50), 0, true);
+            Txt(g, T("CtrlNote"), F(14, false), Theme.Muted, M(48, 492, 620, 50), 0, true);
         }
 
         // ---- The gauge page: style, colours, size, opacity and place of the in-game gauge (gauge.ini) -----------
@@ -668,9 +927,9 @@ namespace ManualVI
 
         void Chip(Graphics g, string id, RectangleF r, string text, bool on, Action a)
         {
-            Fill(g, r, 10, on ? A(255, 236, 232, 248) : Hov(id) ? A(60, 255, 255, 255) : A(28, 255, 255, 255));
-            if (!on) Border(g, r, 10, A(40, 255, 255, 255));
-            Txt(g, text, F(14, on), on ? Color.FromArgb(20, 18, 28) : Color.White, r, 1);
+            Fill(g, r, 10, on ? Theme.Accent : Hov(id) ? Theme.PanelHot : Theme.Panel);
+            if (!on) Border(g, r, 10, Theme.Line);
+            Txt(g, text, F(14, on), on ? Theme.OnAccent : Color.White, r, 1);
             AddHot(id, r, a);
         }
 
@@ -681,7 +940,7 @@ namespace ManualVI
             Fill(g, track, 3, A(40, 255, 255, 255));
             float share = Clamp((value - lo) / (hi - lo), 0, 1);
             using (var p = Round(new RectangleF(track.X, track.Y, track.Width * share, 6), 3))
-            using (var b = new LinearGradientBrush(track, Color.FromArgb(160, 120, 255), Color.FromArgb(255, 150, 90), 0f))
+            using (var b = new LinearGradientBrush(track, Theme.Accent, Theme.Accent2, 0f))
                 if (share > 0.01f) g.FillPath(b, p);
             float kx = track.X + track.Width * share;
             using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, kx - 9, y - 6, 18, 18);
@@ -691,7 +950,7 @@ namespace ManualVI
 
         void DrawGauge(Graphics g)
         {
-            Txt(g, T("Tab3"), F(30, true), Color.White, M(48, 84, 460, 46));
+            Txt(g, T("Tab3"), HF(32), Color.White, M(48, 84, 460, 46));
             var demo = Manual6.GaugeState.Demo(previewClock.Elapsed.TotalSeconds);
             var ls = Manual6.GaugeRenderer.LogicalSize(gauge.Style);
 
@@ -709,7 +968,7 @@ namespace ManualVI
             float sw = 200, sh = sw * scr.Height / scr.Width;
             var mini = M(48, 452, sw, sh);
             using (var p = Round(mini, 6))
-            using (var b = new LinearGradientBrush(mini, Color.FromArgb(70, 90, 120), Color.FromArgb(40, 30, 60), 60f))
+            using (var b = new LinearGradientBrush(mini, Color.FromArgb(64, 70, 84), Color.FromArgb(26, 28, 36), 60f))
                 g.FillPath(b, p);
             Border(g, mini, 6, A(90, 255, 255, 255));
             float px = scale * gauge.Size, gw = ls.Width * px, gh = ls.Height * px; // the gauge on the real screen, pixels

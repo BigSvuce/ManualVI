@@ -89,7 +89,7 @@ unsafe extern "C" fn on_list(regs: *mut Regs) {
     }
     let stub = STUB.load(Relaxed) as u64;
     let asked = r.rdx as u32;
-    if (asked == WHEEL_KIT || asked == super::susp::CATEGORY || asked == super::susp::AXLE_CATEGORY) && stub != 0 {
+    if (asked == WHEEL_KIT || asked == super::susp::CATEGORY || asked == super::susp::AXLE_CATEGORY || super::stickers::is_category(asked)) && stub != 0 {
         CALL.with(|c| c.set((r.ret, r.r8, asked, asked != WHEEL_KIT || super::susp::first_look())));
         r.ret = stub;
     }
@@ -105,7 +105,14 @@ unsafe extern "C" fn listed(_rax: u64, slot: *mut u64) {
     }
     // The ride height's three entries: the whole list of their own category (which no car has), and
     // among the wheel kits when the garage first looks through the car's kit.
-    if heights && super::susp::ready() && (asked == WHEEL_KIT || peek::<u32>(out + 4) == Some(0)) {
+    if super::stickers::is_category(asked) {
+        // The custom stickers' rows: the stickers kept for the user's pictures, as their own category.
+        if super::susp::ready() && peek::<u32>(out + 4) == Some(0) {
+            for key in super::stickers::entries(asked) {
+                append(out, key);
+            }
+        }
+    } else if heights && super::susp::ready() && (asked == WHEEL_KIT || peek::<u32>(out + 4) == Some(0)) {
         let had = listed_keys(out).unwrap_or_default();
         // The heights' three, the wheel position's two (those of the rows on); both among the wheel kits.
         for key in super::susp::entries_for(asked) {
@@ -146,6 +153,11 @@ fn append(out: u64, key: u32) -> bool {
         ((out + 4) as *mut u32).write_unaligned(count + 1);
     }
     true
+}
+
+/// The loaded vehicle mod `key`'s entry in the game's mods map (its data record at +0x10).
+pub(crate) fn find_mod(key: u32) -> Option<u64> {
+    find(MODS, key)
 }
 
 /// The loaded entry with `key` in the game's map at `map` (sorted offsets from the pool's base).

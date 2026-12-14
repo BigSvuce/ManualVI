@@ -242,7 +242,31 @@ fn to_xinput(bits: u32) -> u16 {
     BUTTONS.iter().filter(|(_, b)| bits & b != 0).fold(0, |a, (x, _)| a | x)
 }
 
+/// The real XInputGetState (what the import held before anyone's hook).
+static REAL: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// Inside our reading on this thread: a call back into it is another mod's hook calling the import.
+    static IN_GET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// larp's pad readings. Another mod may hook the same import after us (the Meerab phone does): we are put
+/// back in front of it ([`keep_xinput`]), and if its hook calls the import again, that call gets the real one.
 unsafe extern "system" fn get_state(slot: u32, state: *mut XINPUT_STATE) -> u32 {
+    if IN_GET.with(|g| g.replace(true)) {
+        // SAFETY: the real XInputGetState, kept when the import was first hooked.
+        let real: GetState = unsafe { std::mem::transmute(REAL.load(Relaxed)) };
+        return unsafe { real(slot, state) };
+    }
+    // SAFETY: larp's own arguments.
+    let result = unsafe { read_state(slot, state) };
+    IN_GET.with(|g| g.set(false));
+    result
+}
+
+/// Our part of a reading: the one before us (the real XInputGetState, or another mod's hook), then the
+/// gearbox's and the menu's filter.
+unsafe fn read_state(slot: u32, state: *mut XINPUT_STATE) -> u32 {
     // SAFETY: the original XInputGetState, saved before the import was redirected here.
     let original: GetState = unsafe { std::mem::transmute(ORIGINAL.load(Relaxed)) };
     // SAFETY: larp's own arguments.
@@ -380,16 +404,92 @@ unsafe fn hook_xinput() {
     // SAFETY: our function has XInputGetState's signature.
     let original = unsafe { hook_import("xinput", b"XInputGetState", get_state as *const () as usize, &ORIGINAL) };
     if original != 0 {
+        REAL.store(original, Relaxed);
         tracing::info!("manual6: pad input hooked (XInputGetState)");
     } else {
         tracing::warn!("manual6: XInputGetState not imported by larp.exe");
     }
     // SAFETY: as above, for the PlayStation pads larp reads itself (HID).
     unsafe { sony::hook() };
+    let _ = std::thread::Builder::new().name("manual6-pad-keep".into()).spawn(keep_imports);
     // SAFETY: our function has GetAsyncKeyState's signature.
     let keys = unsafe { hook_import("user32", b"GetAsyncKeyState", key_state as *const () as usize, &KEY_STATE) };
     if keys == 0 {
         tracing::warn!("manual6: GetAsyncKeyState not imported by larp.exe (the menu's keys reach the game)");
+    }
+}
+
+/// Every second: if another mod (Menyoo's controller support, the Meerab phone) has pointed one of larp's pad
+/// imports at its own hook without going through ours, ours goes back in front of it (its hook becomes the
+/// one we call), so the gearbox and the menu still see the pad.
+fn keep_imports() {
+    let mut taken = [0u32; 5];
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let mut list: Vec<(&str, &[u8], usize, &AtomicUsize)> = vec![("xinput", b"XInputGetState", get_state as *const () as usize, &ORIGINAL)];
+        list.extend(sony::imports());
+        for (i, (dll, name, ours, keep)) in list.into_iter().enumerate() {
+            if ORIGINAL.load(Relaxed) == 0 && i == 0 {
+                continue;
+            }
+            // SAFETY: the main module's import table, read where `hook_import_in` reads it.
+            let now = unsafe { import_value(dll, name) };
+            if now == 0 || now == ours {
+                continue;
+            }
+            // SAFETY: as when first hooked; what we call becomes the other mod's hook.
+            unsafe { hook_import(dll, name, ours, keep) };
+            let n = &mut taken[i.min(4)];
+            *n += 1;
+            if *n <= 3 || n.is_power_of_two() {
+                tracing::info!(
+                    import = %String::from_utf8_lossy(name),
+                    theirs = format_args!("{now:#x}"),
+                    times = *n,
+                    "manual6: another mod hooked the pad input past ours; ours is in front again"
+                );
+            }
+        }
+    }
+}
+
+/// What larp.exe's first import named `name` (from a DLL whose name starts with `dll`) points at now.
+unsafe fn import_value(dll: &str, name: &[u8]) -> usize {
+    // SAFETY: the main module, a PE image in memory.
+    let base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    let rd32 = |at: usize| unsafe { (at as *const u32).read_unaligned() };
+    let rd64 = |at: usize| unsafe { (at as *const u64).read_unaligned() };
+    let nt = base + rd32(base + 0x3c) as usize;
+    let imports_rva = rd32(nt + 0x18 + 0x70 + 8) as usize;
+    if imports_rva == 0 {
+        return 0;
+    }
+    let mut desc = base + imports_rva;
+    loop {
+        let (names, name_rva, thunks) = (rd32(desc) as usize, rd32(desc + 12) as usize, rd32(desc + 16) as usize);
+        if name_rva == 0 {
+            return 0;
+        }
+        // SAFETY: a NUL-terminated name inside the image.
+        let module = unsafe { std::ffi::CStr::from_ptr((base + name_rva) as *const _) }.to_string_lossy().to_ascii_lowercase();
+        if module.starts_with(dll) {
+            let names = if names != 0 { names } else { thunks };
+            for i in 0.. {
+                let entry = rd64(base + names + 8 * i);
+                if entry == 0 {
+                    break;
+                }
+                if entry >> 63 != 0 {
+                    continue;
+                }
+                // SAFETY: IMAGE_IMPORT_BY_NAME: a hint, then the name.
+                let found = unsafe { std::ffi::CStr::from_ptr((base + entry as usize + 2) as *const _) };
+                if found.to_bytes() == name {
+                    return rd64(base + thunks + 8 * i) as usize;
+                }
+            }
+        }
+        desc += 20;
     }
 }
 
@@ -409,10 +509,12 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
 /// only the pad used last counts. Returns the buttons the game gets and its LT and RT (launch control's and
 /// traction control's).
 fn filter(source: i32, bits: u32, lt: f32, rt: f32, lx: f32) -> Option<(u32, f32, f32)> {
+    note_source(source, bits);
     let busy = bits != 0 || lt > 0.03 || rt > 0.03;
     let active = ACTIVE.load(Relaxed);
     if busy && active != source {
         ACTIVE.store(source, Relaxed);
+        SWITCHES.fetch_add(1, Relaxed);
     } else if active >= 0 && active != source {
         return None;
     }
@@ -432,6 +534,46 @@ fn filter(source: i32, bits: u32, lt: f32, rt: f32, lx: f32) -> Option<(u32, f32
     Some(((manual_gearbox::filter_pad(bits & !hidden & !height, lt, rt, now) & !hidden) | (bits & height) | manual_gearbox::susp::pad_tap(), lt, rt))
 }
 
+/// The pads' readings that came (XInput slots 0..3, PlayStation pads 100 +), each logged once; and how often
+/// the pad in use changed, logged every 10 s while it changes often (two readings of one pad).
+static SOURCES: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+static SWITCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static SWITCHES_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+/// R1 (larp's bit 0x800) with Left (0x100): the menu's buttons, logged when they come.
+const MENU_BITS: u32 = 0x800 | 0x100;
+static MENU_SEEN: AtomicU32Bits = AtomicU32Bits::new(0);
+type AtomicU32Bits = std::sync::atomic::AtomicU32;
+
+fn note_source(source: i32, bits: u32) {
+    let name = || if source >= 100 { format!("PlayStation pad {}", source - 100) } else { format!("XInput slot {source}") };
+    if bits != 0
+        && let Ok(mut seen) = SOURCES.lock()
+        && !seen.contains(&source)
+    {
+        seen.push(source);
+        tracing::info!(pad = %name(), "manual6: pad readings with buttons come from");
+    }
+    // R1 + Left, per pad: each time they are pressed together.
+    let held = u32::from(bits & MENU_BITS == MENU_BITS) << (source.rem_euclid(32) as u32);
+    let was = MENU_SEEN.load(Relaxed);
+    let bit = 1u32 << (source.rem_euclid(32) as u32);
+    if held != 0 && was & bit == 0 {
+        tracing::info!(pad = %name(), open = menu::is_open(), "manual6: R1 + Left seen");
+    }
+    MENU_SEEN.store((was & !bit) | held, Relaxed);
+    let now = Instant::now();
+    if let Ok(mut since) = SWITCHES_SINCE.lock() {
+        let start = *since.get_or_insert(now);
+        if now.duration_since(start).as_secs() >= 10 {
+            let n = SWITCHES.swap(0, Relaxed);
+            if n > 6 {
+                tracing::warn!(switches = n, "manual6: the pad in use changed often in 10 s (one pad read twice?)");
+            }
+            *since = Some(now);
+        }
+    }
+}
+
 /// larp reads DualSense / DualShock 4 pads itself, from their HID reports (`CreateFileW` on the pad,
 /// overlapped `ReadFile`, then `GetOverlappedResultEx`). The report is changed in place once the read is
 /// done, before larp parses it: the gearbox's buttons taken out (or given back), as with XInput.
@@ -442,10 +584,83 @@ mod sony {
     type CreateFileW = unsafe extern "system" fn(*const u16, u32, u32, *const c_void, u32, u32, HANDLE) -> HANDLE;
     type ReadFile = unsafe extern "system" fn(HANDLE, *mut u8, u32, *mut u32, *mut c_void) -> i32;
     type GetResultEx = unsafe extern "system" fn(HANDLE, *const c_void, *mut u32, u32, i32) -> i32;
+    type GetResult = unsafe extern "system" fn(HANDLE, *const c_void, *mut u32, i32) -> i32;
+    type HidAttributes = unsafe extern "system" fn(HANDLE, *mut [u16; 6]) -> u8;
 
     static CREATE: AtomicUsize = AtomicUsize::new(0);
     static READ: AtomicUsize = AtomicUsize::new(0);
     static RESULT: AtomicUsize = AtomicUsize::new(0);
+    static RESULT_PLAIN: AtomicUsize = AtomicUsize::new(0);
+    /// kernel32's own functions: called when another mod's hook, called by ours, calls the import again.
+    static REAL: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+    thread_local! {
+        /// Which of ours (bit per function) this thread is inside.
+        static INSIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Runs `f` unless this thread is already inside our function `which`: then `None` (call the real one).
+    fn once<T>(which: u8, f: impl FnOnce() -> T) -> Option<T> {
+        let bit = 1 << which;
+        if INSIDE.with(|c| c.get()) & bit != 0 {
+            return None;
+        }
+        INSIDE.with(|c| c.set(c.get() | bit));
+        let out = f();
+        INSIDE.with(|c| c.set(c.get() & !bit));
+        Some(out)
+    }
+
+    fn real(which: usize) -> usize {
+        REAL[which].load(Relaxed)
+    }
+
+    /// Our hooks of larp's HID imports, to be kept in front (see `keep_imports`).
+    pub(super) fn imports() -> [(&'static str, &'static [u8], usize, &'static AtomicUsize); 4] {
+        [
+            ("kernel32", b"CreateFileW", create as *const () as usize, &CREATE),
+            ("kernel32", b"ReadFile", read as *const () as usize, &READ),
+            ("kernel32", b"GetOverlappedResultEx", result as *const () as usize, &RESULT),
+            ("kernel32", b"GetOverlappedResult", result_plain as *const () as usize, &RESULT_PLAIN),
+        ]
+    }
+
+    /// Handles already asked about (not a PlayStation pad), so each is asked once.
+    static CHECKED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+    /// A handle larp reads that we did not see opened (another mod's hook opened it past ours): a Sony pad?
+    fn learn(handle: HANDLE) -> Option<usize> {
+        let h = handle as usize;
+        let mut checked = CHECKED.lock().ok()?;
+        if checked.contains(&h) {
+            return None;
+        }
+        if checked.len() >= 512 {
+            checked.clear();
+        }
+        checked.push(h);
+        // SAFETY: hid.dll's export, larp's handle.
+        let attributes = unsafe {
+            let hid = GetModuleHandleW([104u16, 105, 100, 46, 100, 108, 108, 0].as_ptr());
+            if hid.is_null() {
+                return None;
+            }
+            let f = GetProcAddress(hid, b"HidD_GetAttributes\0".as_ptr())?;
+            let f: HidAttributes = std::mem::transmute(f);
+            // HIDD_ATTRIBUTES: size (u32), vendor, product, version.
+            let mut a = [0u16; 6];
+            a[0] = 12;
+            (f(handle, &mut a) != 0).then_some(a)?
+        };
+        let (vendor, product) = (attributes[2], attributes[3]);
+        if vendor != 0x054C {
+            return None;
+        }
+        let dualsense = matches!(product, 0x0CE6 | 0x0DF2);
+        let i = (0..PADS).find(|&i| HANDLES[i].compare_exchange(0, h, Relaxed, Relaxed).is_ok())?;
+        KINDS[i].store(usize::from(dualsense), Relaxed);
+        tracing::info!(dualsense, product = format_args!("{product:#06x}"), "manual6: PlayStation pad found by its reads");
+        Some(i)
+    }
 
     const PADS: usize = 8;
     /// The Sony pads' handles, and per pad: bit 0 DualSense (else DualShock 4), bit 1 Bluetooth.
@@ -470,9 +685,15 @@ mod sony {
         flags: u32,
         template: HANDLE,
     ) -> HANDLE {
-        // SAFETY: the original, with larp's arguments.
-        let original: CreateFileW = unsafe { std::mem::transmute(CREATE.load(Relaxed)) };
-        let handle = unsafe { original(name, access, share, security, disposition, flags, template) };
+        let Some(handle) = once(0, || {
+            // SAFETY: the original, with larp's arguments.
+            let original: CreateFileW = unsafe { std::mem::transmute(CREATE.load(Relaxed)) };
+            unsafe { original(name, access, share, security, disposition, flags, template) }
+        }) else {
+            // SAFETY: kernel32's own, with the same arguments.
+            let real: CreateFileW = unsafe { std::mem::transmute(real(0)) };
+            return unsafe { real(name, access, share, security, disposition, flags, template) };
+        };
         if name.is_null() || handle as isize == -1 || handle.is_null() {
             return handle;
         }
@@ -492,19 +713,51 @@ mod sony {
     }
 
     unsafe extern "system" fn read(handle: HANDLE, buffer: *mut u8, len: u32, got: *mut u32, overlapped: *mut c_void) -> i32 {
-        if let Some(i) = pad_of(handle) {
-            OVERLAPPED[i].store(overlapped as usize, Relaxed);
-            BUFFER[i].store(buffer as usize, Relaxed);
-        }
-        // SAFETY: the original, with larp's arguments.
-        let original: ReadFile = unsafe { std::mem::transmute(READ.load(Relaxed)) };
-        unsafe { original(handle, buffer, len, got, overlapped) }
+        let r = once(1, || {
+            let pad = pad_of(handle).or_else(|| if overlapped.is_null() { None } else { learn(handle) });
+            if let Some(i) = pad {
+                OVERLAPPED[i].store(overlapped as usize, Relaxed);
+                BUFFER[i].store(buffer as usize, Relaxed);
+            }
+            // SAFETY: the original, with larp's arguments.
+            let original: ReadFile = unsafe { std::mem::transmute(READ.load(Relaxed)) };
+            unsafe { original(handle, buffer, len, got, overlapped) }
+        });
+        r.unwrap_or_else(|| {
+            // SAFETY: kernel32's own, with the same arguments.
+            let real: ReadFile = unsafe { std::mem::transmute(real(1)) };
+            unsafe { real(handle, buffer, len, got, overlapped) }
+        })
     }
 
     unsafe extern "system" fn result(handle: HANDLE, overlapped: *const c_void, got: *mut u32, ms: u32, alertable: i32) -> i32 {
-        // SAFETY: the original, with larp's arguments.
-        let original: GetResultEx = unsafe { std::mem::transmute(RESULT.load(Relaxed)) };
-        let done = unsafe { original(handle, overlapped, got, ms, alertable) };
+        let Some(done) = once(2, || {
+            // SAFETY: the original, with larp's arguments.
+            let original: GetResultEx = unsafe { std::mem::transmute(RESULT.load(Relaxed)) };
+            unsafe { original(handle, overlapped, got, ms, alertable) }
+        }) else {
+            // SAFETY: kernel32's own, with the same arguments.
+            let real: GetResultEx = unsafe { std::mem::transmute(real(2)) };
+            return unsafe { real(handle, overlapped, got, ms, alertable) };
+        };
+        finished(handle, overlapped, got, done)
+    }
+
+    unsafe extern "system" fn result_plain(handle: HANDLE, overlapped: *const c_void, got: *mut u32, wait: i32) -> i32 {
+        let Some(done) = once(3, || {
+            // SAFETY: the original, with larp's arguments.
+            let original: GetResult = unsafe { std::mem::transmute(RESULT_PLAIN.load(Relaxed)) };
+            unsafe { original(handle, overlapped, got, wait) }
+        }) else {
+            // SAFETY: kernel32's own, with the same arguments.
+            let real: GetResult = unsafe { std::mem::transmute(real(3)) };
+            return unsafe { real(handle, overlapped, got, wait) };
+        };
+        finished(handle, overlapped, got, done)
+    }
+
+    /// A read of larp's finished: if it was a Sony pad's report, it goes through the gearbox and the menu.
+    fn finished(handle: HANDLE, overlapped: *const c_void, got: *mut u32, done: i32) -> i32 {
         if done == 0 || got.is_null() || !INSTALLED.load(Relaxed) {
             return done;
         }
@@ -538,7 +791,9 @@ mod sony {
 
     fn edit(pad: usize, report: &mut [u8]) {
         let kind = KINDS[pad].load(Relaxed);
-        let (dualsense, bluetooth) = (kind & 1 != 0, kind & 2 != 0);
+        let dualsense = kind & 1 != 0;
+        // A DualSense's report 1 is 64 bytes by USB, 10 by Bluetooth (a DualShock 4's report 1 reads the same both ways).
+        let bluetooth = if dualsense && report.first() == Some(&0x01) { report.len() < 64 } else { kind & 2 != 0 };
         let Some(&id) = report.first() else { return };
         // (triggers, buttons) as larp's `report_offsets`.
         // The left stick's X byte comes first of the sticks (128 the middle).
@@ -620,9 +875,16 @@ mod sony {
         // before the import points at ours (no call can come in between on another thread that matters:
         // a read started before has no entry here and is left alone).
         unsafe {
+            let kernel32 = GetModuleHandleW([107u16, 101, 114, 110, 101, 108, 51, 50, 46, 100, 108, 108, 0].as_ptr());
+            for (i, name) in [&b"CreateFileW\0"[..], b"ReadFile\0", b"GetOverlappedResultEx\0", b"GetOverlappedResult\0"].into_iter().enumerate() {
+                if let Some(f) = GetProcAddress(kernel32, name.as_ptr()) {
+                    REAL[i].store(f as usize, Relaxed);
+                }
+            }
             let c = hook_import("kernel32", b"CreateFileW", create as *const () as usize, &CREATE);
             let r = hook_import("kernel32", b"ReadFile", read as *const () as usize, &READ);
             let g = hook_import("kernel32", b"GetOverlappedResultEx", result as *const () as usize, &RESULT);
+            hook_import("kernel32", b"GetOverlappedResult", result_plain as *const () as usize, &RESULT_PLAIN);
             if c == 0 || r == 0 || g == 0 {
                 tracing::warn!(create = c != 0, read = r != 0, result = g != 0, "manual6: PlayStation pad hooks incomplete");
             } else {

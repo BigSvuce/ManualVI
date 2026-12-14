@@ -309,9 +309,17 @@ unsafe fn overwrite(at: usize, bytes: &[u8]) -> Result<()> {
     if unsafe { VirtualProtect(at as *const _, bytes.len(), PAGE_EXECUTE_READWRITE, &mut was) } == 0 {
         bail!("unprotecting the code at {at:#x} failed: {}", std::io::Error::last_os_error());
     }
-    // SAFETY: writable now, and nothing runs it (the caller's promise).
+    // SAFETY: writable now, and nothing runs it (the caller's promise). Bytes inside one aligned word are
+    // written at once, so a thread running the code meanwhile sees the old bytes or the new, never half.
     unsafe {
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len());
+        if bytes.len() <= 8 && (at & 7) + bytes.len() <= 8 {
+            let word = &*((at & !7) as *const std::sync::atomic::AtomicU64);
+            let mut all = word.load(std::sync::atomic::Ordering::SeqCst).to_le_bytes();
+            all[at & 7..(at & 7) + bytes.len()].copy_from_slice(bytes);
+            word.store(u64::from_le_bytes(all), std::sync::atomic::Ordering::SeqCst);
+        } else {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len());
+        }
         let mut back = 0;
         VirtualProtect(at as *const _, bytes.len(), was, &mut back);
         FlushInstructionCache(GetCurrentProcess(), at as *const _, bytes.len());
@@ -356,7 +364,8 @@ pub unsafe fn redirect_call(site: usize, target: usize, before: Before) -> Resul
 
 /// Makes the function at `entry`, which must begin with exactly `prologue` (whole instructions that do not
 /// depend on where they run, 5 bytes or more), jump to a trampoline running `before`, then `prologue`, then
-/// the rest of the function. Changes nothing if the bytes differ.
+/// the rest of the function. If another mod has already put a jump there (its own hook), ours runs first and
+/// then goes on to theirs, so both work. Changes nothing if the bytes are anything else.
 ///
 /// # Safety
 /// `entry` is mapped game code that no thread runs yet, and nothing jumps into its first
@@ -367,14 +376,42 @@ pub unsafe fn hook_entry(entry: usize, prologue: &[u8], before: Before) -> Resul
     }
     // SAFETY: the caller's mapped code.
     let found = unsafe { code_at(entry, prologue.len()) };
-    if found != prologue {
+    let (replaced, length) = if found == prologue {
+        (prologue.to_vec(), prologue.len())
+    } else if let Some(theirs) = unsafe { jump_at(entry) } {
+        // Another mod's hook: the trampoline ends in a jump to it, in place of the function's own bytes.
+        tracing::info!(at = format_args!("{entry:#x}"), to = format_args!("{theirs:#x}"), "hook: another mod's hook is here first; ours goes before it");
+        let mut far = vec![0xFF, 0x25, 0, 0, 0, 0];
+        far.extend_from_slice(&(theirs as u64).to_le_bytes());
+        (far, 5)
+    } else {
         bail!("the code at {entry:#x} is {found:02x?}, not {prologue:02x?}");
-    }
-    let t = place(entry, &trampoline(before as usize, prologue, entry + prologue.len()))?;
+    };
+    let t = place(entry, &trampoline(before as usize, &replaced, entry + prologue.len()))?;
     let mut patch = rel_jump(0xE9, entry, t)?.to_vec();
-    patch.resize(prologue.len(), 0xCC); // never run: the trampoline comes back past them
+    patch.resize(length, 0xCC); // never run: the trampoline comes back past them
     // SAFETY: the caller's promise.
     unsafe { overwrite(entry, &patch) }
+}
+
+/// Where a jump at `at` goes: `jmp rel32`, or `jmp [rip + disp32]` (the address read from beside it).
+///
+/// # Safety
+/// `at` is mapped code.
+unsafe fn jump_at(at: usize) -> Option<usize> {
+    // SAFETY: the caller's mapped code; the far jump's address is read only where the jump says.
+    unsafe {
+        match code_at(at, 6) {
+            [0xE9, d @ ..] => Some((at as i64 + 5 + i64::from(i32::from_le_bytes([d[0], d[1], d[2], d[3]]))) as usize),
+            [0xFF, 0x25, d @ ..] => {
+                let disp = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                let slot = (at as i64 + 6 + i64::from(disp)) as usize;
+                let to = super::peek::<u64>(slot as u64)? as usize;
+                (to != 0).then_some(to)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// [`hook_entry`] for a place inside a function's body, where `rsp` is 16-aligned: `Regs::ret` is then the

@@ -60,7 +60,7 @@ const TEXT: u64 = 0x375_80D0;
 /// Its first bytes: push r15; push r14; push r13.
 const TEXT_HEAD: [u8; 6] = [0x41, 0x57, 0x41, 0x56, 0x41, 0x55];
 /// The text objects' table of functions.
-const TEXT_TABLE: u64 = 0x650_1A20;
+pub(crate) const TEXT_TABLE: u64 = 0x650_1A20;
 /// Notes a label's dictionary (the label's place for it, the dictionary, 0), counting the use.
 const KEEP: u64 = 0x9B_30D0;
 /// Its first bytes: push r15; push r14; push rsi; push rdi; push rbx; sub rsp, 0x40.
@@ -88,8 +88,8 @@ fn category_of(row: u32) -> u32 {
 }
 /// The garage's menu for cars, its lobby, the "Pro Builds" tab and the "Wheel Kits" row; a node with three
 /// rows (the lobby, "Cosmetics", "Underglow"), whose answer is made the tab's.
-const MENU: u32 = 0x497f_3bbe;
-const LOBBY: u32 = 0x3cce_b8f5;
+pub(crate) const MENU: u32 = 0x497f_3bbe;
+pub(crate) const LOBBY: u32 = 0x3cce_b8f5;
 const PRO_BUILDS: u32 = 0x0169_856b;
 const WHEEL_KITS: u32 = 0xe135_1513;
 /// Nodes with three rows (the lobby, "Cosmetics", "Underglow") and four (in "Bodywork"), whose answer is
@@ -121,10 +121,10 @@ pub(crate) fn entries_for(asked: u32) -> Vec<u32> {
     out
 }
 /// A script array: its length at `+8` (its room after it), its elements from `+0x28`.
-const ARRAY_DATA: u64 = 0x28;
+pub(crate) const ARRAY_DATA: u64 = 0x28;
 /// Natives (handlers' addresses in the image): a node's children; a mod's parts (key, out list); the item a
 /// viewer shows (key, out); whether a shop item can be bought; a recipe's slot; what a car has in a slot.
-const TREE: u32 = 0x3E8_DD30;
+pub(crate) const TREE: u32 = 0x3E8_DD30;
 const PARTS: u32 = 0x4A8_6220;
 const SHOWS: u32 = 0x4A8_5CC0;
 /// (vehicle, recipe): the recipe is put on the vehicle / taken off it. Nothing with no vehicle.
@@ -208,6 +208,27 @@ static SAVED_AXLES: Mutex<Option<HashMap<u32, (i32, i32)>>> = Mutex::new(None);
 static OBJECTS: [[AtomicU64; 2]; 7] =
     [const { [const { AtomicU64::new(0) }; 2] }; 7];
 static LABELS: [&[u8]; 7] = [b"Suspensions\0", b"Front\0", b"Rear\0", b"Front & Rear\0", b"Wheel Position\0", b"Front\0", b"Rear\0"];
+/// The same in Arabic (the menu's "garage in Arabic"; shown with an Arabic translation mod's font).
+const LABELS_AR: [&str; 7] = ["ارتفاع السيارة", "الأمامي", "الخلفي", "الأمامي والخلفي", "مكان الكفرات", "الأمامي", "الخلفي"];
+static LABELS_AR_SHAPED: std::sync::OnceLock<Vec<&'static [u8]>> = std::sync::OnceLock::new();
+
+/// The rows' names in the language the menu asks for (English, or Arabic: [`super::arabic`]).
+pub(crate) fn apply_language() {
+    if HOOKED.load(Relaxed) != 1 {
+        return;
+    }
+    let arabic = LABELS_AR_SHAPED.get_or_init(|| {
+        LABELS_AR.iter().map(|t| {
+            let mut v = super::arabic::shape(t).into_bytes();
+            v.push(0);
+            &*Box::leak(v.into_boxed_slice())
+        }).collect()
+    });
+    let on = super::arabic::on();
+    for (i, object) in OBJECTS.iter().enumerate() {
+        object[1].store(if on { arabic[i].as_ptr() } else { LABELS[i].as_ptr() } as u64, Relaxed);
+    }
+}
 /// The dictionary the "Pro Builds" tab's name was last found in (the garage's own texts).
 static DICTIONARY: AtomicU64 = AtomicU64::new(0);
 const KEYS: [u32; 7] = [ROW, CARRIER_ITEMS[0], CARRIER_ITEMS[1], CARRIER_ITEMS[2], AXLE_ROW, AXLE_ITEMS[0], AXLE_ITEMS[1]];
@@ -254,20 +275,40 @@ pub(crate) fn install() {
         object[1].store(label.as_ptr() as u64, Relaxed);
         object[0].store(b + TEXT_TABLE, Relaxed);
     }
-    let hooked = super::hook::after_stub(found).and_then(|stub| {
-        STUB.store(stub, Relaxed);
-        // SAFETY: the game's mapped code, its first bytes checked by the hook; nothing jumps into them.
-        unsafe { super::hook::hook_entry((b + TEXT) as usize, &TEXT_HEAD, on_text) }
-    });
-    match hooked {
-        Ok(()) => {
+    // The names' hook goes on the text finder only when a garage opens (`hook_text`): other mods (the Arabic
+    // translation) check that function's first bytes when the game starts and turn themselves off if a
+    // hook is already there.
+    match super::hook::after_stub(found) {
+        Ok(stub) => {
+            STUB.store(stub, Relaxed);
             HOOKED.store(1, Relaxed);
+            apply_language();
             tracing::info!("ride height: offered as a row of the garage's");
         }
         Err(e) => {
             HOOKED.store(2, Relaxed);
             tracing::warn!(error = %e, "ride height: off");
         }
+    }
+}
+
+/// 0 not yet, 1 hooked, 2 failed: the text finder's hook for the rows' and stickers' names.
+static TEXT_HOOKED: AtomicU8 = AtomicU8::new(0);
+
+/// Hooks the text finder, once, the first time a garage's menu is built.
+fn hook_text() {
+    if TEXT_HOOKED.compare_exchange(0, 2, Relaxed, Relaxed).is_err() {
+        return;
+    }
+    let b = base();
+    // SAFETY: the game's mapped code, its first bytes checked by the hook (or another mod's jump there);
+    // nothing jumps into them, and they are written at once.
+    match unsafe { super::hook::hook_entry((b + TEXT) as usize, &TEXT_HEAD, on_text) } {
+        Ok(()) => {
+            TEXT_HOOKED.store(1, Relaxed);
+            tracing::info!("ride height: the rows' names hooked");
+        }
+        Err(e) => tracing::warn!(error = %e, "ride height: the rows' names are not given"),
     }
 }
 
@@ -313,9 +354,9 @@ unsafe extern "C" fn on_text(regs: *mut Regs) {
     }
     let key = r.rdx as u32;
     #[cfg(feature = "shop-diag")]
-    let wanted = KEYS.contains(&key) || key == PRO_BUILDS || test::LOG.load(Relaxed) != 0;
+    let wanted = KEYS.contains(&key) || key == PRO_BUILDS || super::stickers::label(key).is_some() || test::LOG.load(Relaxed) != 0;
     #[cfg(not(feature = "shop-diag"))]
-    let wanted = KEYS.contains(&key) || key == PRO_BUILDS;
+    let wanted = KEYS.contains(&key) || key == PRO_BUILDS || super::stickers::label(key).is_some();
     if wanted {
         ASKED.with(|a| a.set((r.ret, key, r.r8 as u8, r.r9)));
         r.ret = stub;
@@ -335,8 +376,14 @@ unsafe extern "C" fn found(rax: u64, slot: *mut u64) {
             if let Some(d) = peek::<u64>(place).filter(|d| rax != 0 && pointer_ok(place) && dictionary(*d)) {
                 DICTIONARY.store(d, Relaxed);
             }
-        } else if let Some(i) = KEYS.iter().position(|k| *k == key).filter(|i| rax == 0 && OBJECTS[*i][0].load(Relaxed) != 0) {
-            *slot.sub(1) = OBJECTS[i].as_ptr() as u64;
+        } else if let Some(object) = KEYS
+            .iter()
+            .position(|k| *k == key)
+            .filter(|i| rax == 0 && OBJECTS[*i][0].load(Relaxed) != 0)
+            .map(|i| OBJECTS[i].as_ptr() as u64)
+            .or_else(|| super::stickers::label(key))
+        {
+            *slot.sub(1) = object;
             let d = DICTIONARY.load(Relaxed);
             if dictionary(d) && pointer_ok(place) {
                 let keep: extern "C" fn(*mut u64, u64, u32) = std::mem::transmute((base() + KEEP) as usize);
@@ -352,7 +399,7 @@ unsafe extern "C" fn found(rax: u64, slot: *mut u64) {
 
 // ---- The row --------------------------------------------------------------------------------------------
 /// A script array at `at`: its length and where its elements start.
-fn array(at: u64) -> Option<(u32, u64)> {
+pub(crate) fn array(at: u64) -> Option<(u32, u64)> {
     if !pointer_ok(at) {
         return None;
     }
@@ -361,7 +408,7 @@ fn array(at: u64) -> Option<(u32, u64)> {
 }
 
 /// The children of an answer of the tree's: each one's key, kind and flags, and where they are kept.
-fn children(answer: u64) -> Option<Vec<(u64, [u32; 3])>> {
+pub(crate) fn children(answer: u64) -> Option<Vec<(u64, [u32; 3])>> {
     let (len, at) = array(answer)?;
     (0..u64::from(len)).map(|i| {
         let child = peek::<u64>(at + 8 * i).filter(|c| pointer_ok(*c))?;
@@ -472,7 +519,7 @@ fn with_row(args: u64, path: u64, answer: u64) -> Option<u64> {
 }
 
 // ---- The garage's questions -----------------------------------------------------------------------------
-fn in_shop() -> bool {
+pub(crate) fn in_shop() -> bool {
     super::shop::running().0 == super::shop::WORLDSHOPS
 }
 
@@ -485,6 +532,9 @@ pub(crate) fn first_look() -> bool {
 pub(crate) fn native_pre(handler: u32, args: u64, argc: u32) {
     if HOOKED.load(Relaxed) != 1 {
         return;
+    }
+    if TEXT_HOOKED.load(Relaxed) == 0 && in_shop() {
+        hook_text();
     }
     let kit_asked = ASKED_KIT.with(|a| a.replace(handler == IN_SLOT as u32 && argc >= 3 && peek::<u32>(args + 16) == Some(WHEEL_KIT)));
     FIRST_LOOK.with(|f| f.set(kit_asked && handler == LIST));

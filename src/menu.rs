@@ -64,6 +64,8 @@ enum Row {
     /// Opens the menu's own page.
     Menu,
     MenuLang,
+    /// The garage's rows of this mod in Arabic (menu.ini `garagear=1`; needs an Arabic translation mod's font).
+    GarageAr,
     MenuPlace,
     MenuSize,
     Show,
@@ -95,7 +97,7 @@ const MAIN: [Row; 13] = [
     Row::Menu,
     Row::MenuLang,
 ];
-const MENU_ROWS: [Row; 4] = [Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY];
+const MENU_ROWS: [Row; 5] = [Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY, Row::GarageAr];
 /// The moves' range in steps; a step is half a percent of the screen (Gauges.cs, Menu.cs).
 const NUDGE: i32 = 80;
 const GAUGE: [Row; 12] = [
@@ -254,7 +256,14 @@ impl Menu {
         manual_gearbox::set_slide_aid(m.slide_aid());
         manual_gearbox::kits::set_on(m.kits());
         manual_gearbox::susp::set_on(m.height(), m.wheel_pos());
+        manual_gearbox::arabic::set_on(m.garage_ar());
+        manual_gearbox::susp::apply_language();
         m
+    }
+
+    /// The garage's rows in Arabic (off unless menu.ini says `garagear=1`).
+    fn garage_ar(&self) -> bool {
+        self.look.get("garagear") == Some("1")
     }
 
     /// The garage's ride height (on unless menu.ini says `height=0`).
@@ -452,6 +461,14 @@ impl Menu {
                 tracing::info!("manual6: performance figures reset (menu)");
                 return;
             }
+            Row::GarageAr => {
+                let on = !self.garage_ar();
+                self.look.set("garagear", if on { "1" } else { "0" });
+                self.look_dirty = true;
+                manual_gearbox::arabic::set_on(on);
+                manual_gearbox::susp::apply_language();
+                return;
+            }
             Row::MenuLang => {
                 let next = LANGS[cycle(LANGS.iter().position(|l| *l == self.lang()).unwrap_or(0), LANGS.len(), dir)];
                 self.look.set("lang", next);
@@ -521,7 +538,7 @@ impl Menu {
     fn write_state(&self) {
         let (wanted, own) = (drive::WANTED.load(Relaxed), drive::OWN.load(Relaxed));
         let text = format!(
-            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nslide={}\r\nkits={}\r\nheight={}\r\nwheelpos={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\n",
+            "open={}\r\npage={}\r\nsel={}\r\nrows={}\r\ndrive={}\r\ncar={}\r\nmanual={}\r\nquickshift={}\r\ntc={}\r\nlaunch={}\r\nslide={}\r\nkits={}\r\nheight={}\r\nwheelpos={}\r\nplace={}\r\nlang={}\r\nmenuplace={}\r\nmenusize={}\r\nmenudx={}\r\nmenudy={}\r\ngarage={}\r\ngaragear={}\r\n",
             u8::from(self.open),
             format!("{:?}", self.page).to_lowercase(),
             self.sel,
@@ -544,6 +561,7 @@ impl Menu {
             self.look.steps("dx"),
             self.look.steps("dy"),
             manual_gearbox::shop::status(),
+            u8::from(self.garage_ar()),
         );
         let path = menu_file();
         let tmp = path.with_extension("tmp");
@@ -592,9 +610,13 @@ struct PadState {
     swallow: u32,
     /// Buttons held when the menu opened: no navigation until let go.
     ignore: u32,
+    /// When R1 + Left last opened or closed it: a second press of it this soon is not taken (another mod's
+    /// reading of the same pad can come between ours, without the buttons).
+    toggled: Option<Instant>,
 }
 
-static PAD: Mutex<PadState> = Mutex::new(PadState { last: 0, held: [None; 4], swallow: 0, ignore: 0 });
+static PAD: Mutex<PadState> = Mutex::new(PadState { last: 0, held: [None; 4], swallow: 0, ignore: 0, toggled: None });
+const TOGGLE_AGAIN: Duration = Duration::from_millis(400);
 
 /// One pad reading: works the menu and returns the buttons the game must not get.
 pub fn pad(bits: u32, now: Instant) -> u32 {
@@ -605,7 +627,10 @@ pub fn pad(bits: u32, now: Instant) -> u32 {
     p.ignore &= bits;
     let mut navs = Vec::new();
     if bits & COMBO == COMBO && pressed & COMBO != 0 {
-        navs.push(Nav::Toggle);
+        if p.toggled.is_none_or(|t| now.duration_since(t) >= TOGGLE_AGAIN) {
+            navs.push(Nav::Toggle);
+            p.toggled = Some(now);
+        }
         p.ignore = bits;
         p.held = [None; 4];
     } else if is_open() {

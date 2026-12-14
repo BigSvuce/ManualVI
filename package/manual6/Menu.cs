@@ -173,6 +173,7 @@ namespace Manual6
                 case "gaugey":
                 case "menuy": return L("فوق / تحت", "Up / down");
                 case "menusize": return L("حجم المنيو", "Menu size");
+                case "garagear": return L("الكراج بالعربي", "Garage in Arabic");
             }
             return row;
         }
@@ -187,6 +188,7 @@ namespace Manual6
                 case "show": case "style": case "theme": case "size": case "opacity": case "units": return L("العداد", "GAUGE");
                 case "perfshow": case "perfpower": case "perfreset": return L("لوحة الأداء", "PERFORMANCE PANEL");
                 case "place": case "gaugex": case "gaugey": return L("مكان العداد", "GAUGE POSITION");
+                case "garagear": return L("الكراج", "GARAGE");
                 case "menusize": return L("المنيو", "MENU");
                 case "menuplace": case "menux": case "menuy": return L("مكان المنيو", "MENU POSITION");
             }
@@ -232,6 +234,7 @@ namespace Manual6
                 case "units": return L("كم/س أو ميل/س.", "km/h or mph.");
                 case "place": return L("زاوية العداد على الشاشة.", "The gauge's corner of the screen.");
                 case "menusize": return L("حجم هالمنيو.", "This menu's size.");
+                case "garagear": return L("خيارات ManualVI في الكراج بالعربي. يحتاج مود التعريب، ويمشي من فتحة الكراج الجاية.", "ManualVI's garage rows in Arabic. Needs an Arabic translation mod; from the next time a garage opens.");
                 case "menuplace": return L("جهة المنيو على الشاشة.", "The menu's side of the screen.");
                 case "gaugex": case "gaugey": case "menux": case "menuy": return L("تحريك خفيف. Enter يرجّعه للصفر.", "A small move. Enter puts it back to 0.");
             }
@@ -240,7 +243,7 @@ namespace Manual6
 
         static bool IsToggle(string row)
         {
-            return row == "manual" || row == "quickshift" || row == "slideaid" || row == "kits" || row == "height" || row == "wheelpos" || row == "show" || row == "perfshow" || row == "perfpower";
+            return row == "manual" || row == "quickshift" || row == "slideaid" || row == "kits" || row == "height" || row == "wheelpos" || row == "show" || row == "perfshow" || row == "perfpower" || row == "garagear";
         }
 
         static bool IsPage(string row) { return row == "gauge" || row == "menu"; }
@@ -549,6 +552,12 @@ namespace Manual6
                             using (var soft = new SolidBrush(A(c.A / 3, c))) g.FillPath(soft, p);
                             g.DrawPath(pen, p);
                         }
+                        break;
+                    case "garagear":
+                        // The letter ain, for Arabic.
+                        using (var f = new Font("Segoe UI", 13f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                            g.DrawString("\u0639", f, b, new RectangleF(0, -1, 20, 20), sf);
                         break;
                     case "size":
                     case "menusize":

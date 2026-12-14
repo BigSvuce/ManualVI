@@ -60,10 +60,14 @@ pub(crate) mod keys;
 pub(crate) mod shop;
 pub(crate) mod kits;
 pub(crate) mod susp;
+pub(crate) mod stickers;
+pub(crate) mod arabic;
 #[cfg(feature = "shop-diag")]
 pub(crate) mod shop_diag;
 #[cfg(feature = "shop-diag")]
 pub(crate) mod torque_diag;
+#[cfg(feature = "shop-diag")]
+pub(crate) mod ds_diag;
 #[cfg(feature = "garage-test")]
 pub(crate) mod garage;
 use hook::Regs;
@@ -1306,6 +1310,7 @@ pub unsafe fn install(base: usize) {
         return;
     }
     BASE.store(base, Relaxed);
+    stickers::install(base);
     MANUAL.store(env_on("VICTORY_MANUAL"), Relaxed);
     let stub = match callhook::after_stub(update_returned) {
         Ok(stub) => stub,

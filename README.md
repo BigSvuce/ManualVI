@@ -20,6 +20,10 @@
 لأي مكان في الشاشة. التغيير ينحفظ على طول، وإذا اللعبة شغالة يتغير العداد فيها خلال ثانية. ونفس الإعدادات موجودة في
 المنيو داخل اللعبة. البرنامج ما يشتغل في الخلفية: تقدر تسكّره بعد ما تثبّت.
 
+في صفحة **ملصقاتي** تحط ملصقاتك على زجاج السيارة: واحد للزجاج الأمامي ولين 6 للخلفي. اضغط على خانة وحط صورة، أو
+اكتب نص (عربي أو إنجليزي) وتختار خطه ولونه (وتقدر تضيف خطوطك)، أو اسحب صورة من ملفاتك على الخانة. في اللعبة تلقاها في
+الكراج: Cosmetics ← Decals ← Front Window Custom أو Rear Window Custom، وتبان بعد ما تشغّل اللعبة من جديد.
+
 إذا ويندوز طلع لك "Windows protected your PC" اضغط **More info** وبعدها **Run anyway** (البرنامج مو موقّع).
 
 ### التثبيت
@@ -99,6 +103,10 @@
   الفرامل الإجبارية، وبقاء عزم المكينة بعد اللفة، وعضّة الكلتش والسيارة راجعة لورا. وهو طافي ترجع طريقة اللعبة
   الأصلية: السيارة تفرمل لحالها لين توقف.
 - **التبديل وقت التفحيط**: التبديل ما عاد يعلق وقت ما الكلتش ينزلق (كان ياخذ من ثانية إلى ثلاث ثواني).
+- **ملصقات الزجاج حقتك** (من البرنامج): خانتين جدد في الكراج تحت Decals، الزجاج الأمامي والخلفي، فيها صورك ونصوصك
+  اللي حطيتها في صفحة "ملصقاتي". تركّبها مثل أي ملصق في الكراج.
+- **الكراج بالعربي** (من المنيو، صفحة إعدادات المنيو): خانات ManualVI في الكراج (ارتفاع السيارة، مكان الكفرات،
+  ملصقاتي) وأسماء ملصقاتك بالعربي. يحتاج مود التعريب، ويمشي من فتحة الكراج الجاية.
 
 ### ملاحظات
 
@@ -131,6 +139,11 @@ or of the app itself, asks, and updates. Close the game before installing.
 On its **Gauge** page you pick the gear gauge's style (dual, round, digital, sport, minimal), colours (6), size and
 opacity, and drag it to any place on the screen. Saved at once; with the game running its gauge changes within a
 second. The in-game menu has the same settings. The app does not run in the background: close it once installed.
+
+On its **My stickers** page you put your own stickers on the car's windows: one for the windscreen and up to 6 for the
+rear window. Click a slot and pick a picture, or type a text (any language) and pick its font and colour (you can add
+your own fonts), or drag a picture from your files onto a slot. In the game they are in the garage: Cosmetics >
+Decals > Front Window Custom or Rear Window Custom, and show after you start the game again.
 
 If Windows shows "Windows protected your PC", press **More info**, then **Run anyway** (the app is not signed).
 
@@ -214,6 +227,11 @@ Works with XInput pads and with DualSense / DualShock 4 pads that larp reads its
 - `MANUAL6=0` turns the whole mod off. Log: `Larp\logs\manual6.log` (VODKA: the `logs` folder beside `vodka.exe`).
 - When the game starts the mod asks GitHub for its latest release; if there is a newer one, a note at the top of
   the screen says so (the update itself is done with `ManualVI.exe`). `MANUAL6_UPDATE_CHECK=0` turns the check off.
+- **Your own window stickers** (from the app): two new garage rows under Decals, windscreen and rear window, with
+  the pictures and texts you put on the app's "My stickers" page. Fitted like any garage sticker.
+- **Garage in Arabic** (in the menu, on the menu settings page): ManualVI's garage rows (ride height, wheel
+  position, stickers) and your stickers' names in Arabic. Needs an Arabic translation mod; from the next time a
+  garage opens.
 
 ## Driving changes
 

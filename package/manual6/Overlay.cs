@@ -94,6 +94,8 @@ namespace Manual6
                 string heightFile = string.IsNullOrEmpty(file) ? "" : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), "manual6-height.txt");
                 height = new HeightOverlay(heightFile, screen, dpi);
                 height.Show();
+                // The custom window stickers: the user's files made ready for the mod (Stickers.cs).
+                if (!demo) Stickers.Start();
                 // The update note: asks GitHub once for the latest release (Update.cs).
                 if (!string.IsNullOrEmpty(version))
                 {
