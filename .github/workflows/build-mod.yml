@@ -53,13 +53,12 @@ jobs:
           Copy-Item 'Uninstall-Manual6.cmd' $stage
           $hash = (Get-FileHash (Join-Path $package 'manual6.dll') -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path (Join-Path $stage 'SHA256.txt') -Value "$hash  package/manual6.dll"
-          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'ManualVI-source-build.zip') -Force
           Write-Host "Built DLL SHA-256: $hash"
 
       - name: Upload source-built mod package
         uses: actions/upload-artifact@v4
         with:
           name: ManualVI-source-build
-          path: ManualVI-source-build.zip
+          path: ${{ runner.temp }}/ManualVI-source-build/
           if-no-files-found: error
           retention-days: 14
