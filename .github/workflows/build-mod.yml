@@ -1,0 +1,61 @@
+name: Build ManualVI mod (source)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package/manual6/**"
+      - "package/version.txt"
+      - "scripts/install.ps1"
+      - "Install-Manual6.cmd"
+      - "Uninstall-Manual6.cmd"
+      - ".github/workflows/build-mod.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: x86_64-pc-windows-msvc
+
+      - name: Build mod DLL from Rust source
+        shell: pwsh
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+
+      - name: Assemble clean install package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'ManualVI-source-build'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item 'target/x86_64-pc-windows-msvc/release/manual6.dll' (Join-Path $stage 'manual6.dll')
+          Copy-Item 'package/manual6' (Join-Path $stage 'manual6') -Recurse
+          Copy-Item 'package/version.txt' $stage
+          Copy-Item 'scripts/install.ps1' $stage
+          Copy-Item 'Install-Manual6.cmd' $stage
+          Copy-Item 'Uninstall-Manual6.cmd' $stage
+          $hash = (Get-FileHash (Join-Path $stage 'manual6.dll') -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path (Join-Path $stage 'SHA256.txt') -Value "$hash  manual6.dll"
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'ManualVI-source-build.zip') -Force
+          Write-Host "Built DLL SHA-256: $hash"
+
+      - name: Upload source-built mod package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ManualVI-source-build
+          path: ManualVI-source-build.zip
+          if-no-files-found: error
+          retention-days: 14
