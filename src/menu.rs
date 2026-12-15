@@ -122,7 +122,7 @@ const UNITS: [&str; 2] = ["kmh", "mph"];
 /// Size and opacity in percent, steps of 10.
 const SIZE: (i32, i32) = (50, 160);
 const OPACITY: (i32, i32) = (30, 100);
-const LANGS: [&str; 2] = ["ar", "en"];
+const LANGS: [&str; 1] = ["en"];
 /// The menu's place: left, middle, right of the screen.
 const MENU_PLACES: [&str; 3] = ["left", "center", "right"];
 const MENU_SIZE: (i32, i32) = (70, 150);
@@ -234,9 +234,7 @@ struct Menu {
 
 /// The app's language (settings.txt `Lang=`): the menu's until it is given one.
 fn app_lang() -> &'static str {
-    let text = app_dir().and_then(|d| std::fs::read_to_string(d.join("settings.txt")).ok()).unwrap_or_default();
-    let en = text.lines().any(|l| l.trim_start_matches('\u{feff}').trim() == "Lang=en");
-    if en { "en" } else { "ar" }
+    "en"
 }
 
 static MENU: Mutex<Option<Menu>> = Mutex::new(None);
@@ -263,7 +261,7 @@ impl Menu {
 
     /// The garage's rows in Arabic (off unless menu.ini says `garagear=1`).
     fn garage_ar(&self) -> bool {
-        self.look.get("garagear") == Some("1")
+        false
     }
 
     /// The garage's ride height (on unless menu.ini says `height=0`).
@@ -912,7 +910,7 @@ mod tests {
         m.press(Nav::Ok);
         assert_eq!(m.lang(), "en");
         m.press(Nav::Left);
-        assert_eq!(m.lang(), "ar");
+        assert_eq!(m.lang(), "en");
         m.press(Nav::Up);
         assert_eq!(MAIN[m.sel], Row::Menu);
         m.press(Nav::Up);
