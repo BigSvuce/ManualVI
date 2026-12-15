@@ -38,7 +38,7 @@ namespace Manual6
         readonly float dpi;
         Dictionary<string, string> state = new Dictionary<string, string>();
         string lastText = "";
-        string lang = "ar";
+        string lang = "en";
         string lastPage = "";
         float fade, selY = -1;
         long lastRead, lastTop;
@@ -102,8 +102,7 @@ namespace Manual6
             state = s;
             // The menu's own language (its last row), else the app's.
             string l = Get("lang");
-            if (l == "ar" || l == "en") lang = l;
-            else if (IsOpen && !wasOpen) lang = Language();
+            lang = "en";
         }
 
         static string Language()
@@ -113,7 +112,7 @@ namespace Manual6
                 string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManualVI", "settings.txt");
                 if (File.Exists(f))
                     foreach (var line in File.ReadAllLines(f))
-                        if (line.StartsWith("Lang=")) return line.Substring(5).Trim() == "en" ? "en" : "ar";
+                        if (line.StartsWith("Lang=")) return "en";
             }
             catch { }
             return "ar";
@@ -137,43 +136,43 @@ namespace Manual6
         }
 
         // ---- Text ---------------------------------------------------------------------------------------------
-        bool Ar { get { return lang == "ar"; } }
+        bool Ar { get { return false; } }
         string L(string ar, string en) { return Ar ? ar : en; }
 
         string Label(string row)
         {
             switch (row)
             {
-                case "drive": return L("نوع الدفع", "Drive layout");
-                case "manual": return L("القير العادي", "Manual gearbox");
-                case "quickshift": return L("التبديل السريع", "Quick shift");
-                case "tc": return L("التحكم بالجر (TC)", "Traction control");
-                case "launch": return L("لانش كنترول", "Launch control");
-                case "slideaid": return L("مساعد التفحيط للخلف", "Reverse slide assist");
-                case "garage": return L("قائمة تعديل الكراج", "Garage tuning menu");
-                case "kits": return L("كل تعديلات الكراج", "All garage options");
-                case "height": return L("ارتفاع السيارة", "Ride height");
-                case "wheelpos": return L("مكان الكفرات", "Wheel position");
-                case "gauge": return L("العداد ولوحة الأداء", "Gauge and performance");
-                case "menu": return L("إعدادات المنيو", "Menu settings");
-                case "menulang": return L("اللغة", "Language");
-                case "show": return L("إظهار العداد", "Show the gauge");
-                case "style": return L("الشكل", "Style");
-                case "theme": return L("اللون", "Colour");
-                case "size": return L("الحجم", "Size");
-                case "opacity": return L("الوضوح", "Opacity");
-                case "units": return L("وحدة السرعة", "Speed unit");
-                case "perfshow": return L("الأوقات والسرعة و G", "Times, speed and G");
-                case "perfpower": return L("الحصان والعزم", "Power and torque");
-                case "perfreset": return L("تصفير الأرقام", "Reset the figures");
+                case "drive": return "Drive layout";
+                case "manual": return "Manual gearbox";
+                case "quickshift": return "Quick shift";
+                case "tc": return "Traction control";
+                case "launch": return "Launch control";
+                case "slideaid": return "Reverse slide assist";
+                case "garage": return "Garage tuning menu";
+                case "kits": return "All garage options";
+                case "height": return "Ride height";
+                case "wheelpos": return "Wheel position";
+                case "gauge": return "Gauge and performance";
+                case "menu": return "Menu settings";
+                case "menulang": return "Language";
+                case "show": return "Show the gauge";
+                case "style": return "Style";
+                case "theme": return "Colour";
+                case "size": return "Size";
+                case "opacity": return "Opacity";
+                case "units": return "Speed unit";
+                case "perfshow": return "Times, speed and G";
+                case "perfpower": return "Power and torque";
+                case "perfreset": return "Reset the figures";
                 case "place":
-                case "menuplace": return L("المكان", "Position");
+                case "menuplace": return "Position";
                 case "gaugex":
-                case "menux": return L("يمين / يسار", "Right / left");
+                case "menux": return "Right / left";
                 case "gaugey":
-                case "menuy": return L("فوق / تحت", "Up / down");
-                case "menusize": return L("حجم المنيو", "Menu size");
-                case "garagear": return L("الكراج بالعربي", "Garage in Arabic");
+                case "menuy": return "Up / down";
+                case "menusize": return "Menu size";
+                case "garagear": return "Garage in Arabic";
             }
             return row;
         }
@@ -182,15 +181,15 @@ namespace Manual6
         {
             switch (row)
             {
-                case "drive": case "manual": case "quickshift": case "tc": case "launch": case "slideaid": return L("القيادة", "DRIVING");
-                case "garage": case "kits": case "height": case "wheelpos": return L("الكراج", "GARAGE");
-                case "gauge": case "menu": case "menulang": return L("الإعدادات", "SETTINGS");
-                case "show": case "style": case "theme": case "size": case "opacity": case "units": return L("العداد", "GAUGE");
-                case "perfshow": case "perfpower": case "perfreset": return L("لوحة الأداء", "PERFORMANCE PANEL");
-                case "place": case "gaugex": case "gaugey": return L("مكان العداد", "GAUGE POSITION");
-                case "garagear": return L("الكراج", "GARAGE");
-                case "menusize": return L("المنيو", "MENU");
-                case "menuplace": case "menux": case "menuy": return L("مكان المنيو", "MENU POSITION");
+                case "drive": case "manual": case "quickshift": case "tc": case "launch": case "slideaid": return "DRIVING";
+                case "garage": case "kits": case "height": case "wheelpos": return "GARAGE";
+                case "gauge": case "menu": case "menulang": return "SETTINGS";
+                case "show": case "style": case "theme": case "size": case "opacity": case "units": return "GAUGE";
+                case "perfshow": case "perfpower": case "perfreset": return "PERFORMANCE PANEL";
+                case "place": case "gaugex": case "gaugey": return "GAUGE POSITION";
+                case "garagear": return "GARAGE";
+                case "menusize": return "MENU";
+                case "menuplace": case "menux": case "menuy": return "MENU POSITION";
             }
             return "";
         }
@@ -200,43 +199,43 @@ namespace Manual6
         {
             switch (row)
             {
-                case "drive": return L("دفع السيارة: الأصلي أو رباعي أو خلفي أو أمامي.", "Which wheels drive the car: stock, all, rear or front.");
-                case "manual": return L("أنت تبدّل القير بنفسك: ○ يرفع، □ ينزل، L1 كلتش.", "You change gear yourself: B up, X down, LB clutch.");
-                case "quickshift": return L("القير يدخل على طول مع الضغطة وبأي سرعة.", "The gear goes in at once on the press, at any speed.");
-                case "tc": return L("يخفف البنزين إذا دارت الكفرات في مكانها.", "Eases the throttle while the driven wheels spin.");
-                case "launch": return L("وقّف، دوس بريك وبنزين مع بعض، وفك البريك وانطلق.", "Stand still, hold brake and gas together, let the brake go.");
-                case "slideaid": return L("شغّال: البنزين يبقى بنزين والكفرات تدور وأنت راجع عكس القير. طافي: طريقة اللعبة (بريك تلقائي).", "On: the gas stays the gas and the tyres keep spinning while you travel against the gear. Off: the game's own way (it brakes).");
+                case "drive": return "Which wheels drive the car: stock, all, rear or front.";
+                case "manual": return "You change gear yourself: B up, X down, LB clutch.";
+                case "quickshift": return "The gear goes in at once on the press, at any speed.";
+                case "tc": return "Eases the throttle while the driven wheels spin.";
+                case "launch": return "Stand still, hold brake and gas together, let the brake go.";
+                case "slideaid": return "On: the gas stays the gas and the tyres keep spinning while you travel against the gear. Off: the game's own way (it brakes).";
                 case "garage":
                     switch (Get("garage"))
                     {
-                        case "1": return L("تفتح قائمة Vice Auto Customs وين ما كنت واقف.", "Opens the menu of Vice Auto Customs wherever you stand.");
-                        case "2": return L("الكراج يتجهّز، انتظر شوي. اضغط للإلغاء.", "Getting the garage ready, wait a little. Press to cancel.");
-                        case "3": return L("القائمة مفتوحة. اضغط للإلغاء.", "The menu is open. Press to cancel.");
-                        case "4": return L("القائمة تتقفل…", "The menu is closing…");
-                        case "5": return L("الكراج ما يقبل هالسيارة. اضغط وجرّب مرة ثانية.", "The garage does not take this vehicle. Press to try again.");
-                        case "6": return L("ما تجهّز الكراج. اضغط وجرّب مرة ثانية.", "The garage could not be got ready. Press to try again.");
+                        case "1": return "Opens the menu of Vice Auto Customs wherever you stand.";
+                        case "2": return "Getting the garage ready, wait a little. Press to cancel.";
+                        case "3": return "The menu is open. Press to cancel.";
+                        case "4": return "The menu is closing…";
+                        case "5": return "The garage does not take this vehicle. Press to try again.";
+                        case "6": return "The garage could not be got ready. Press to try again.";
                     }
-                    return L("اللعبة ما جهزت للحين. اركب سيارة وجرّب.", "The game is not ready yet. Get in a car and try.");
-                case "kits": return L("مفتوحة: كل ستايلات التعديل والدرفت في أي كراج. مقفلة: مثل اللعبة الأصلية. يمشي من فتحة الكراج الجاية.", "Unlocked: every tuning style and the drift setup in any garage. Locked: as the game has it. From the next time a garage opens.");
-                case "height": return L("شغّال: خانة Suspensions في الكراج والارتفاع اللي ثبّته. طافي: تختفي الخانة والسيارة ترجع لارتفاعها الأصلي.", "On: the garage's Suspensions row and the heights you set. Off: the row is gone and cars are back at their own height.");
-                case "wheelpos": return L("شغّال: خانة Wheel Position في الكراج ومكان الكفرات اللي ثبّته. طافي: تختفي الخانة والكفرات ترجع لمكانها الأصلي.", "On: the garage's Wheel Position row and the wheel positions you set. Off: the row is gone and wheels are back in their own place.");
-                case "gauge": return L("شكل العداد ولونه ومكانه، ولوحة الأداء.", "The gauge's style, colour and place, and the performance panel.");
-                case "menu": return L("حجم هالمنيو ومكانه على الشاشة.", "This menu's size and place on the screen.");
-                case "menulang": return L("لغة المنيو ولوحة الأداء.", "The language of the menu and the performance panel.");
-                case "show": return L("يطلع العداد وأنت تسوق.", "The gauge shows while you drive.");
-                case "style": return L("خمسة أشكال للعداد.", "Five gauge styles.");
-                case "theme": return L("لون العداد، والمنيو يتبعه.", "The gauge's colour; the menu follows it.");
-                case "perfshow": return L("0-100، أعلى سرعة، و G جنب العداد.", "0-100, top speed and G beside the gauge.");
-                case "perfpower": return L("حصان المكينة وعزمها الحين وأعلى قيمة.", "The engine's horsepower and torque, now and at their peaks.");
-                case "perfreset": return L("يصفّر الأوقات وأعلى الأرقام.", "Clears the times and the peaks.");
-                case "size": return L("حجم العداد على الشاشة.", "The gauge's size on the screen.");
-                case "opacity": return L("وضوح العداد: أقل = شفاف أكثر.", "How solid the gauge is: less is more see-through.");
-                case "units": return L("كم/س أو ميل/س.", "km/h or mph.");
-                case "place": return L("زاوية العداد على الشاشة.", "The gauge's corner of the screen.");
-                case "menusize": return L("حجم هالمنيو.", "This menu's size.");
-                case "garagear": return L("خيارات ManualVI في الكراج بالعربي. يحتاج مود التعريب، ويمشي من فتحة الكراج الجاية.", "ManualVI's garage rows in Arabic. Needs an Arabic translation mod; from the next time a garage opens.");
-                case "menuplace": return L("جهة المنيو على الشاشة.", "The menu's side of the screen.");
-                case "gaugex": case "gaugey": case "menux": case "menuy": return L("تحريك خفيف. Enter يرجّعه للصفر.", "A small move. Enter puts it back to 0.");
+                    return "The game is not ready yet. Get in a car and try.";
+                case "kits": return "Unlocked: every tuning style and the drift setup in any garage. Locked: as the game has it. From the next time a garage opens.";
+                case "height": return "On: the garage's Suspensions row and the heights you set. Off: the row is gone and cars are back at their own height.";
+                case "wheelpos": return "On: the garage's Wheel Position row and the wheel positions you set. Off: the row is gone and wheels are back in their own place.";
+                case "gauge": return "The gauge's style, colour and place, and the performance panel.";
+                case "menu": return "This menu's size and place on the screen.";
+                case "menulang": return "The language of the menu and the performance panel.";
+                case "show": return "The gauge shows while you drive.";
+                case "style": return "Five gauge styles.";
+                case "theme": return "The gauge's colour; the menu follows it.";
+                case "perfshow": return "0-100, top speed and G beside the gauge.";
+                case "perfpower": return "The engine's horsepower and torque, now and at their peaks.";
+                case "perfreset": return "Clears the times and the peaks.";
+                case "size": return "The gauge's size on the screen.";
+                case "opacity": return "How solid the gauge is: less is more see-through.";
+                case "units": return "km/h or mph.";
+                case "place": return "The gauge's corner of the screen.";
+                case "menusize": return "This menu's size.";
+                case "garagear": return "ManualVI's garage rows in Arabic. Needs an Arabic translation mod; from the next time a garage opens.";
+                case "menuplace": return "The menu's side of the screen.";
+                case "gaugex": case "gaugey": case "menux": case "menuy": return "A small move. Enter puts it back to 0.";
             }
             return "";
         }
@@ -264,82 +263,82 @@ namespace Manual6
             if (IsToggle(row))
             {
                 bool on = IsOn(row, set);
-                if (row == "kits") return on ? L("مفتوحة", "Unlocked") : L("مقفلة", "Locked");
-                return on ? L("شغّال", "On") : L("طافي", "Off");
+                if (row == "kits") return on ? "Unlocked" : "Locked";
+                return on ? "On" : "Off";
             }
             switch (row)
             {
                 case "drive":
                     switch (Get("drive"))
                     {
-                        case "1": return L("رباعي AWD", "AWD");
-                        case "2": return L("خلفي RWD", "RWD");
-                        case "3": return L("أمامي FWD", "FWD");
+                        case "1": return "AWD";
+                        case "2": return "RWD";
+                        case "3": return "FWD";
                     }
                     string car = Get("car");
-                    return car != "" && car != "-" ? L("الأصلي", "Stock") + " · " + car : L("الأصلي", "Stock");
-                case "launch": return Get("launch") == "0" || Get("launch") == "" ? L("طافي", "Off") : Get("launch") + L("٪ من أعلى لفة", "% of top revs");
+                    return car != "" && car != "-" ? "Stock" + " · " + car : "Stock";
+                case "launch": return Get("launch") == "0" || Get("launch") == "" ? "Off" : Get("launch") + "% of top revs";
                 case "tc":
                     switch (Get("tc"))
                     {
-                        case "1": return L("خفيف", "Low");
-                        case "2": return L("متوسط", "Medium");
-                        case "3": return L("قوي", "High");
-                        default: return L("طافي", "Off");
+                        case "1": return "Low";
+                        case "2": return "Medium";
+                        case "3": return "High";
+                        default: return "Off";
                     }
                 case "style":
                     switch (set.Style)
                     {
-                        case "round": return L("دائري", "Round");
-                        case "digital": return L("رقمي", "Digital");
-                        case "sport": return L("رياضي", "Sport");
-                        case "minimal": return L("بسيط", "Minimal");
+                        case "round": return "Round";
+                        case "digital": return "Digital";
+                        case "sport": return "Sport";
+                        case "minimal": return "Minimal";
                     }
-                    return L("عدادين", "Dual");
+                    return "Dual";
                 case "theme":
                     switch (set.Theme)
                     {
-                        case "blue": return L("أزرق", "Blue");
-                        case "red": return L("أحمر", "Red");
-                        case "green": return L("أخضر", "Green");
-                        case "white": return L("أبيض", "White");
-                        case "gold": return L("ذهبي", "Gold");
+                        case "blue": return "Blue";
+                        case "red": return "Red";
+                        case "green": return "Green";
+                        case "white": return "White";
+                        case "gold": return "Gold";
                     }
-                    return L("بنفسجي", "Purple");
+                    return "Purple";
                 case "size": return (int)Math.Round(set.Size * 100) + "%";
                 case "opacity": return (int)Math.Round(set.Opacity * 100) + "%";
                 case "place":
                     switch (Get("place"))
                     {
-                        case "bl": return L("تحت يسار", "Bottom left");
-                        case "tr": return L("فوق يمين", "Top right");
-                        case "tl": return L("فوق يسار", "Top left");
-                        case "bc": return L("تحت بالنص", "Bottom centre");
-                        case "tc": return L("فوق بالنص", "Top centre");
-                        case "custom": return L("من البرنامج", "From the app");
+                        case "bl": return "Bottom left";
+                        case "tr": return "Top right";
+                        case "tl": return "Top left";
+                        case "bc": return "Bottom centre";
+                        case "tc": return "Top centre";
+                        case "custom": return "From the app";
                     }
-                    return L("تحت يمين", "Bottom right");
-                case "units": return set.Units == "mph" ? L("ميل/س", "mph") : L("كم/س", "km/h");
-                case "perfreset": return L("اضغط", "Press");
+                    return "Bottom right";
+                case "units": return set.Units == "mph" ? "mph" : "km/h";
+                case "perfreset": return "Press";
                 case "garage":
                     switch (Get("garage"))
                     {
-                        case "1": return L("اضغط للفتح", "Press to open");
-                        case "2": return L("تجهيز…", "Getting ready…");
-                        case "3": return L("مفتوحة", "Open");
-                        case "4": return L("تتقفل…", "Closing…");
-                        case "5": return L("ما يقبل السيارة", "Vehicle not taken");
-                        case "6": return L("ما تجهّز", "Not ready");
+                        case "1": return "Press to open";
+                        case "2": return "Getting ready…";
+                        case "3": return "Open";
+                        case "4": return "Closing…";
+                        case "5": return "Vehicle not taken";
+                        case "6": return "Not ready";
                     }
-                    return L("مقفلة", "Locked");
-                case "menulang": return lang == "en" ? "English" : "العربية";
+                    return "Locked";
+                case "menulang": return "English";
                 case "menuplace":
                     switch (Get("menuplace"))
                     {
-                        case "center": return L("بالنص", "Centre");
-                        case "right": return L("يمين", "Right");
+                        case "center": return "Centre";
+                        case "right": return "Right";
                     }
-                    return L("يسار", "Left");
+                    return "Left";
                 case "menusize": return MenuSize() + "%";
                 case "gaugex": return StepText(set.Dx, false);
                 case "gaugey": return StepText(set.Dy, true);
@@ -762,11 +761,11 @@ namespace Manual6
                 float nameX = Ar ? PAD + 100 : logo.Right + 12, nameW = W - 2 * PAD - 6 - 44 - 12 - 100;
                 var name = new RectangleF(nameX, 19, nameW, 28);
                 using (var f = Fnt(21, true)) Say(g, "ManualVI", f, Color.White, name, Ar ? StringAlignment.Far : StringAlignment.Near);
-                string crumb = page == "gauge" ? L("المنيو  ‹  العداد ولوحة الأداء", "Menu  ›  Gauge and performance") : page == "menu" ? L("المنيو  ‹  إعدادات المنيو", "Menu  ›  Menu settings") : L("المنيو الرئيسي", "Main menu");
+                string crumb = page == "gauge" ? "Menu  ›  Gauge and performance" : page == "menu" ? "Menu  ›  Menu settings" : "Main menu";
                 using (var f = Fnt(12, false)) Say(g, crumb, f, A(150, Color.White), new RectangleF(nameX, 45, nameW, 18), Ar ? StringAlignment.Far : StringAlignment.Near);
                 // The gearbox now, as a small tag.
                 bool manual = Get("manual") == "1";
-                string tag = manual ? L("عادي", "MANUAL") : L("أوتوماتيك", "AUTO");
+                string tag = manual ? "MANUAL" : "AUTO";
                 using (var f = Fnt(11.5f, true))
                 {
                     float tw = Wide(g, tag, f) + 30;
@@ -903,9 +902,9 @@ namespace Manual6
 
                 // Footer: the keys, then the pad's.
                 KeyLine(g, yy + 8, new[] { "Home", "▲ ▼", "◄ ►", "Enter", "Esc" },
-                    new[] { L("إغلاق", "close"), L("اختيار", "pick"), L("تغيير", "change"), L("دخول", "open"), L("رجوع", "back") });
+                    new[] { "close", "pick", "change", "open", "back" });
                 KeyLine(g, yy + 34, new[] { "R1 + ◄", Ar ? "✕" : "A  ✕", Ar ? "○" : "B  ○" },
-                    new[] { L("فتح وإغلاق", "open / close"), L("دخول وتغيير", "open / change"), L("رجوع", "back") });
+                    new[] { "open / close", "open / change", "back" });
             }
             return bmp;
         }
