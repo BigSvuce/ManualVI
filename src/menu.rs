@@ -97,7 +97,7 @@ const MAIN: [Row; 13] = [
     Row::Menu,
     Row::MenuLang,
 ];
-const MENU_ROWS: [Row; 5] = [Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY, Row::GarageAr];
+const MENU_ROWS: [Row; 4] = [Row::MenuSize, Row::MenuPlace, Row::MenuX, Row::MenuY];
 /// The moves' range in steps; a step is half a percent of the screen (Gauges.cs, Menu.cs).
 const NUDGE: i32 = 80;
 const GAUGE: [Row; 12] = [
