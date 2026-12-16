@@ -1,0 +1,86 @@
+name: Build ManualVI LARP and VODKA packages
+
+on:
+  push:
+    branches: [compat/larp-vodka]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package/manual6/**"
+      - "package/version.txt"
+      - "scripts/install-larp.ps1"
+      - "scripts/install-vodka.ps1"
+      - ".github/workflows/build-runner-packages.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package/manual6/**"
+      - "package/version.txt"
+      - "scripts/install-larp.ps1"
+      - "scripts/install-vodka.ps1"
+      - ".github/workflows/build-runner-packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.runner }} package
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: LARP
+            installer: scripts/install-larp.ps1
+            artifact: ManualVI-LARP
+          - runner: VODKA
+            installer: scripts/install-vodka.ps1
+            artifact: ManualVI-VODKA
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: x86_64-pc-windows-msvc
+          rustflags: ""
+
+      - name: Build independent ${{ matrix.runner }} DLL
+        shell: pwsh
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+
+      - name: Assemble ${{ matrix.runner }}-only package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP '${{ matrix.artifact }}'
+          $package = Join-Path $stage 'package'
+          $scripts = Join-Path $stage 'scripts'
+          New-Item -ItemType Directory -Path $package, $scripts -Force | Out-Null
+          Copy-Item 'target/x86_64-pc-windows-msvc/release/manual6.dll' (Join-Path $package 'manual6.dll')
+          Copy-Item 'package/manual6' (Join-Path $package 'manual6') -Recurse
+          Copy-Item 'package/version.txt' $package
+          Copy-Item '${{ matrix.installer }}' (Join-Path $scripts 'install.ps1')
+          Copy-Item 'Install-Manual6.cmd' $stage
+          Copy-Item 'Uninstall-Manual6.cmd' $stage
+          $hash = (Get-FileHash (Join-Path $package 'manual6.dll') -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path (Join-Path $stage 'SHA256.txt') -Value "$hash  package/manual6.dll"
+          Set-Content -Path (Join-Path $stage 'BUILD-TARGET.txt') -Value '${{ matrix.runner }} only'
+          Write-Host "Built ${{ matrix.runner }} DLL SHA-256: $hash"
+
+      - name: Upload ${{ matrix.runner }}-only package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/${{ matrix.artifact }}/
+          if-no-files-found: error
+          retention-days: 14
